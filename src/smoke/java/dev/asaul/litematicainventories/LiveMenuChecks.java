@@ -69,6 +69,7 @@ public final class LiveMenuChecks {
   for(int cp:query.codePoints().toArray())screen.onCharTyped(new net.minecraft.client.input.CharacterEvent(cp));
   rows=(List<StorageMaterialList.Row>)field(screen,StorageMaterialScreen.class,"visible");check(rows.size()==1&&rows.getFirst().key().stack().is(Items.DIAMOND),"native search input filters item rows");
   input.setValueWrapper("");((fi.dy.masa.malilib.gui.interfaces.ITextFieldListener)wrappers.getFirst().listener()).onTextChange(input);
+  ChestTrackerSearchChecks.run(c,screen,log);
   log.add("LIVE PASS: native malilib screen, toolbar navigation, no inert tab, scrollbar wheel, clickable sort and real typed search");
  }
  private static Object uncheckedField(Object owner,Class<?> type,String name){try{return field(owner,type,name);}catch(Exception e){throw new RuntimeException(e);}}

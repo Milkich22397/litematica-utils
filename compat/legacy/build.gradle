@@ -29,6 +29,7 @@ dependencies {
     modImplementation files(new File(implementationRoot,"libs/compat/${project.malilib_jar}"))
     modCompileOnly files(new File(implementationRoot,"libs/compat/${project.modmenu_jar}"))
     if(project.hasProperty('withModMenu'))modRuntimeOnly files(new File(implementationRoot,"libs/compat/${project.modmenu_jar}"))
+    if(project.hasProperty('withChestTracker'))modRuntimeOnly fileTree(dir:new File(implementationRoot,"libs/integration-${target}"),include:'*.jar')
 }
 java { withSourcesJar(); sourceCompatibility=JavaVersion.VERSION_21; targetCompatibility=JavaVersion.VERSION_21 }
 tasks.withType(JavaCompile).configureEach { options.release=21; options.encoding='UTF-8' }
@@ -80,6 +81,7 @@ if(project.hasProperty('integrationTests')) {
         mods.from new File(implementationRoot,"libs/compat/${project.litematica_jar}")
         mods.from new File(implementationRoot,"libs/compat/${project.malilib_jar}")
         if(project.hasProperty('withModMenu'))mods.from new File(implementationRoot,"libs/compat/${project.modmenu_jar}")
+        if(project.hasProperty('withChestTracker'))mods.from fileTree(dir:new File(implementationRoot,"libs/integration-${target}"),include:'*.jar')
         runDir=new File(implementationRoot,'run-smoke')
         useXVFB=false
         jvmArgs.addAll('-Xmx2G','-Dmixin.debug.export=true',"-Dstorages.binaryUnderTest=${artifact.absolutePath}")

@@ -28,6 +28,29 @@ public final class StorageUiChecks {
         f.setValueWrapper("");((fi.dy.masa.malilib.gui.interfaces.ITextFieldListener)w.listener()).onTextChange(f);gui.onMouseClicked(click(f.getX()+3,f.getY()+3),false);
         for(int cp:value.codePoints().toArray())gui.onCharTyped(new CharacterEvent(cp));
     }
+    static void checkInterfaceTheme(Minecraft c,List<String> log)throws Exception {
+        int original=StorageSettings.INSTANCE.interfaceColor;
+        var settings=new SettingsScreen(null);
+        c.setScreenAndShow(settings);
+        settings.selectTab(1);
+        var wrappers=(List<fi.dy.masa.malilib.gui.wrappers.TextFieldWrapper<?>>)field(settings,GuiBase.class,"textFields");
+        var color=((Map<?,?>)field(settings,StorageDashboard.class,"inputs")).get("interfaceColor");
+        var wrapper=wrappers.stream().filter(w->w.textField()==color).findFirst().orElseThrow();
+        var input=wrapper.textField();
+        input.setValueWrapper("");
+        ((fi.dy.masa.malilib.gui.interfaces.ITextFieldListener)wrapper.listener()).onTextChange(input);
+        settings.onMouseClicked(click(input.getX()+3,input.getY()+3),false);
+        for(int cp:"#9E2233".codePoints().toArray())settings.onCharTyped(new CharacterEvent(cp));
+        check(StorageSettings.INSTANCE.interfaceColor==0x9E2233,"interface colour updates while typing HEX");
+        int tinted=InterfaceTheme.tone(0xA0181818);
+        check((tinted>>>24)==0xA0 && (tinted>>16&255)>(tinted&255),"tint changes colour and keeps opacity");
+        MenuUpdateChecks.press(c,"reset");
+        check(StorageSettings.INSTANCE.interfaceColor==InterfaceTheme.DEFAULT_RGB && InterfaceTheme.tone(0xA0181818)==0xA0181818,"reset restores neutral theme");
+        MenuUpdateChecks.press(c,"cancel");
+        check(StorageSettings.INSTANCE.interfaceColor==original,"cancel restores previous theme preference");
+        log.add("INTERFACE THEME PASS: HEX input, tint, reset and cancel");
+    }
+
     private static void shot(Minecraft c,String name){net.minecraft.client.Screenshot.grab(new java.io.File("."),name,c.gameRenderer.mainRenderTarget(),1,msg->{});}
     private static void next(){stage++;ticks=0;}
     static void start(Minecraft c,fi.dy.masa.litematica.schematic.LitematicaSchematic schematic){

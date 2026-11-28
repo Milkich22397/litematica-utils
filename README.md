@@ -1,10 +1,13 @@
-# Litematica Storages+
+# Litematica Utils
 
-**Save container contents in schematics and include stored resources in Litematica’s material counts.**
+**Preview schematics in 3D, plan crafting, and count materials from tracked storages.**
 
-Litematica Storages+ is a client-side Fabric addon for Litematica. It helps you preserve the contents of containers in your schematics and track building materials stored around your world.
+Litematica Utils, formerly Litematica Storages+, is a client-side Fabric addon for Litematica. It helps you preserve the contents of containers in your schematics and track building materials stored around your world.
 
 ## Features
+
+### Schematics and crafting
+Browse schematics using the classic layout or textured tiles. Drag to rotate the selected schematic in the 3D preview and scroll to zoom. Open **Raw materials** for a sortable table or an interactive recipe graph. Drag to pan, scroll to zoom, and fold recipe branches to count crafted items directly. **Container contents** in Schematic Verifier compares observed inventories slot by slot. With Chest Tracker installed, search for an individual material from its Material List row.
 
 ### Container contents in schematics
 Record the contents of containers you open and save those observations into your schematics. Preview expected contents, compare them with the actual container, and view a separate list of items required inside schematic containers.
@@ -65,9 +68,9 @@ Choose the artifact matching your Minecraft version and install only one copy of
 
 | Minecraft | Addon artifact |
 | --- | --- |
-| 1.21.11 | `litematica-storages-plus-1.3.1+mc1.21.11.jar` |
-| 26.1 / 26.1.1 / 26.1.2 / 26.2 | `litematica-storages-plus-1.3.1+mc26.1-26.2.jar` (one shared file) |
-| 26.3 | `litematica-storages-plus-1.3.1+mc26.3.jar` |
+| 1.21.11 | Previous release, `litematica-storages-plus-1.3.1+mc1.21.11.jar` |
+| 26.1 / 26.1.1 / 26.1.2 / 26.2 | `litematica-utils-2.0.0+mc26.1-26.2.jar` (one shared file) |
+| 26.3 | `litematica-utils-2.0.0+mc26.3.jar` |
 
 Fabric API, Litematica and MaLiLib must match the game version. See [BUILDING.md](BUILDING.md) for the tested dependency versions. The Chest Tracker compatibility run above applies to 26.3; it is not a compatibility claim for every older Chest Tracker release.
 

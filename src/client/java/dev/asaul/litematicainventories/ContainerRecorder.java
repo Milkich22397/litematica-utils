@@ -46,7 +46,7 @@ public final class ContainerRecorder {
             for(BlockPos pos:a.halves()) if(!ClientChunks.loaded(c.level,pos)||c.level.getBlockEntity(pos)==null) return;
             Opening opening=new Opening(c.level,screen.getMenu(),a); active=opening;
             StorageLocator.opened(opening);
-            ScreenEvents.remove(s).register(removed->{ if(active==opening) { snapshotMenu(opening); active=null; SessionInventoryCache.flush(); TrackedStorageStore.flush(); } });
+            ScreenEvents.remove(s).register(removed->{ if(active==opening) { snapshotMenu(opening); active=null; PlacementInventories.flush(); SessionInventoryCache.flush(); TrackedStorageStore.flush(); } });
         });
         ClientTickEvents.END_CLIENT_TICK.register(c->{
             if(candidate!=null&&(candidate.world!=c.level||System.currentTimeMillis()-candidate.time>2000))candidate=null;
@@ -76,8 +76,9 @@ public final class ContainerRecorder {
         if(!o.synchronizedMenu||Minecraft.getInstance().level!=o.world||!validate(o)) return;
         boolean resources=StorageSettings.INSTANCE.resourceTracking&&TrackedStorageStore.tracked(o);
         boolean schematic=SessionInventoryCache.isRecording()&&!TrackedStorageStore.personal(o);
-        if(!resources&&!schematic)return;
+
         if(!o.adapter.matchesItems(o.observedItems))o.observedItems=o.adapter.copyItems();
+        PlacementInventories.observe(o,o.observedItems);
         if(resources)TrackedStorageStore.observe(o,o.observedItems);
         if(!schematic)return;
         try { writeMenu(o,o.observedItems); }

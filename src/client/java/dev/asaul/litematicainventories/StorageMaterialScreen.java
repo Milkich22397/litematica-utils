@@ -14,24 +14,38 @@ public final class StorageMaterialScreen extends GuiBase {
     private final GuiScrollBar scrollbar=new GuiScrollBar();
     private int tableY;
     private final List<ButtonGeneric> headers=new ArrayList<>();
+    private final List<ButtonGeneric> searchButtons=new ArrayList<>();
+    private int searchOffset=-1;
     private List<StorageMaterialList.Row> visible=List.of();
     private List<StorageMaterialList.OfflineRow> offline=List.of();
     public StorageMaterialScreen(Screen p,StorageMaterialList m) {super();parent=p;model=m;setParent(p);title=Component.translatable("storage.tab").getString();useTitleHierarchy=false;}
     private int headerY(){return tableY;}
     private int perPage() {return Math.max(1,(height-headerY()-58)/22);}
     private int colWidth(){return Math.clamp((width-200)/4,44,70);}
-    private int itemWidth(){return Math.max(90,Math.min(180,width-4*colWidth()-28));}
+    private int itemWidth(){return Math.max(90,Math.min(180,width-4*colWidth()-28-(ChestTrackerSearch.canSearch()?24:0)));}
     private int rowCount(){return model.rawOffline?offline.size():visible.size();}
     private void filter() {
-        if(model.rawOffline){offline=model.offlineRows.stream().filter(r->r.id().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).sorted(sort==1?Comparator.comparingLong(StorageMaterialList.OfflineRow::expected).reversed():Comparator.comparing(StorageMaterialList.OfflineRow::id)).toList();scrollbar.setMaxValue(Math.max(0,rowCount()-perPage()));return;}
+        if(model.rawOffline){offline=model.offlineRows.stream().filter(r->r.id().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).sorted(sort==1?Comparator.comparingLong(StorageMaterialList.OfflineRow::expected).reversed():Comparator.comparing(StorageMaterialList.OfflineRow::id)).toList();scrollbar.setMaxValue(Math.max(0,rowCount()-perPage()));refreshSearchButtons();return;}
         var comparator=switch(sort) {case 1->Comparator.comparingLong(StorageMaterialList.Row::expected).reversed();case 2->Comparator.comparingLong(StorageMaterialList.Row::missing).reversed();case 3->Comparator.comparingLong(StorageMaterialList.Row::actual).reversed();case 4->Comparator.comparingLong(StorageMaterialList.Row::extra).reversed();default->Comparator.comparing((StorageMaterialList.Row r)->r.key().stack().getHoverName().getString());};
         visible=model.rows.stream().filter(r->r.key().stack().getHoverName().getString().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).filter(r->!missingOnly||r.missing()>0).sorted(comparator.thenComparingInt(r->r.key().hashCode())).toList();scrollbar.setMaxValue(Math.max(0,rowCount()-perPage()));
+        refreshSearchButtons();
     }
+    private void refreshSearchButtons(){
+        ((dev.asaul.litematicainventories.mixin.GuiBaseButtonsAccess)(Object)this).storage$buttons().removeAll(searchButtons);searchButtons.clear();searchOffset=scrollbar.getValue();
+        if(model.rawOffline||!ChestTrackerSearch.canSearch())return;
+        int x=Math.min(width-42,itemWidth()+4*colWidth()+4);
+        for(int n=0;n<perPage()&&searchOffset+n<visible.size();n++){
+            var stack=visible.get(searchOffset+n).key().stack();
+            var b=new ResourceSearchButton(x,headerY()+23+n*22,20);
+            addButton(b,(button,mouse)->ChestTrackerSearch.search(stack));searchButtons.add(b);
+        }
+    }
+    @Override public void tick(){super.tick();if(searchOffset!=scrollbar.getValue())refreshSearchButtons();}
     private ButtonGeneric button(int x,int y,int w,String key,Runnable action) {
         var button=new ButtonGeneric(x,y,w,20,Component.translatable(key).getString());addButton(button,(b,m)->action.run());return button;
     }
     @Override public void initGui() {
-        super.initGui();headers.clear();model.refresh();
+        super.initGui();headers.clear();searchButtons.clear();model.refresh();
         int x=12,y=24;
         String[] controls={"storage.refresh","storage.filter."+missingOnly};
         for(int n=0;n<controls.length;n++) {
@@ -67,17 +81,25 @@ public final class StorageMaterialScreen extends GuiBase {
         String[] keys={"storage.item.short","storage.required","storage.header.missing","storage.confirmed","storage.extra"};
         for(int col=0;col<headers.size();col++)headers.get(col).setDisplayString("§l"+Component.translatable(keys[col]).getString()+(sort==col?" ▾":""));
     }
-    private static final class ColumnButton extends ButtonGeneric {
+    static final class ColumnButton extends ButtonGeneric {
         ColumnButton(int x,int y,int w){super(x,y,w,20,"");}
         @Override public void render(GuiContext g,int mx,int my,boolean selected){
             hovered=isMouseOver(mx,my);
-            g.fill(x,y,x+width,y+height,hovered&&enabled?0xA0404040:0xA0101010);
-            int border=hovered&&enabled?0xFFAAAAAA:0xFF555555;
+            g.fill(x,y,x+width,y+height,hovered&&enabled?InterfaceTheme.tone(0xA0404040):InterfaceTheme.tone(0xA0101010));
+            int border=hovered&&enabled?0xFFAAAAAA:InterfaceTheme.tone(0xFF555555);
             g.fill(x,y,x+width,y+1,border);g.fill(x,y+height-1,x+width,y+height,border);
             g.fill(x,y,x+1,y+height,border);g.fill(x+width-1,y,x+width,y+height,border);
             String text=displayString;
             if(textRenderer.width(text)>width-8)text=textRenderer.plainSubstrByWidth(text,width-14)+"…";
             g.text(textRenderer,text,x+4,y+6,enabled?0xFFFFFFFF:0xFFAAAAAA,false);
+        }
+    }
+    @Override protected void drawScreenBackground(GuiContext g,int mx,int my){
+        super.drawScreenBackground(g,mx,my);
+        int start=scrollbar.getValue();
+        for(int n=0;n<perPage()&&start+n<rowCount();n++){
+            int y=headerY()+23+n*22;
+            g.fill(10,y-1,width-20,y+21,my>=y&&my<y+22?InterfaceTheme.tone(0xA0606060):n%2==0?InterfaceTheme.tone(0xA0272727):InterfaceTheme.tone(0xA0101010));
         }
     }
     @Override protected void drawContents(GuiContext g,int mx,int my,float a) {
@@ -86,10 +108,10 @@ public final class StorageMaterialScreen extends GuiBase {
         int start=scrollbar.getValue();
         for(int n=0;n<perPage()&&start+n<rowCount();n++) {
             int y=headerY()+23+n*22;
-            if(model.rawOffline){var row=offline.get(start+n);g.fill(10,y-1,width-20,y+21,my>=y&&my<y+22?0xA0707070:n%2==0?0xA0303030:0xA0101010);g.text(font,font.plainSubstrByWidth(row.id(),itemWidth-14),8,y+7,0xFFFFFFFF);g.text(font,Long.toString(row.expected()),itemWidth+3,y+7,0xFFFFFFFF);for(int col=1;col<4;col++)g.text(font,"—",itemWidth+col*colWidth,y+7,0xFF999999);
+            if(model.rawOffline){var row=offline.get(start+n);g.text(font,font.plainSubstrByWidth(row.id(),itemWidth-14),8,y+7,0xFFFFFFFF);g.text(font,Long.toString(row.expected()),itemWidth+3,y+7,0xFFFFFFFF);for(int col=1;col<4;col++)g.text(font,"—",itemWidth+col*colWidth,y+7,0xFF999999);
                 if(mx<itemWidth&&my>=y&&my<y+20){var raw=row.key().identity();var lines=new ArrayList<net.minecraft.util.FormattedCharSequence>();for(var line:font.split(Component.literal(raw.toString()),Math.max(100,width-40)))lines.add(line);g.setTooltipForNextFrame(lines,mx,my);}continue;}
             var row=visible.get(start+n);ItemStack stack=row.key().stack();
-            g.fill(10,y-1,width-20,y+21,my>=y&&my<y+22?0xA0707070:n%2==0?0xA0303030:0xA0101010);g.fill(12,y+2,28,y+18,0x20FFFFFF);g.item(stack,12,y+2);
+            g.fill(12,y+2,28,y+18,0x20FFFFFF);g.item(stack,12,y+2);
             g.text(font,font.plainSubstrByWidth(stack.getHoverName().getString(),itemWidth-28),32,y+7,0xFFFFFFFF);
             String partial=model.actualUnknown>0||model.expectedUnknown>0?"≥":"";
             String[] nums={(model.expectedUnknown>0?"≥":"")+row.expected(),model.bound?partial+row.missing():"—",model.bound?partial+row.actual():"—",model.bound?partial+row.extra():"—"};
@@ -99,10 +121,11 @@ public final class StorageMaterialScreen extends GuiBase {
 
     }
     @Override public boolean onMouseScrolled(double x,double y,double horizontal,double vertical){
-        if(y>=headerY()&&y<height-36){scrollbar.offsetValue(-(int)vertical*3);return true;}
+        if(y>=headerY()&&y<height-36){scrollbar.offsetValue(-(int)vertical*3);refreshSearchButtons();return true;}
         return super.onMouseScrolled(x,y,horizontal,vertical);
     }
     @Override public boolean onMouseClicked(MouseButtonEvent event,boolean doubleClick){
+        if(searchOffset!=scrollbar.getValue())refreshSearchButtons();
         if(event.button()==com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT&&scrollbar.getMaxValue()>0&&scrollbar.wasMouseOver()){scrollbar.setIsDragging(true);return true;}
         return super.onMouseClicked(event,doubleClick);
     }

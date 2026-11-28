@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "litematicainventories",
   "version": "${version}",
-  "name": "Litematica Storages+",
+  "name": "Litematica Utils",
   "description": "Portable schematic inventories, container preview and permanent tracked resource storages for Litematica.",
   "authors": [
     "asaul"
@@ -29,7 +29,8 @@
     "malilib": "${malilib_range}"
   },
   "suggests": {
-    "modmenu": "*"
+    "modmenu": "*",
+    "chesttracker": "*", "schematicpreview": "*"
   },
   "icon": "assets/litematicainventories/icon.png"
 }

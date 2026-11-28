@@ -1,7 +1,5 @@
 # Compatibility builds
 
-This directory holds version profiles and adaptations around one shared `src/` tree. The default root build targets 26.3; the profile below produces the common 26.1–26.2 artifact. For Minecraft 1.21.11, use the isolated [legacy build](legacy/README.md). Full dependency setup and all three release commands are in [BUILDING.md](../BUILDING.md).
-
 The maintained implementation is `src/client/java`. Compatibility builds generate their Java sources under `build/compat-*/generated`; do not edit those generated files.
 
 The canonical 26.1–26.2 binary is compiled against 26.1:
@@ -10,7 +8,7 @@ The canonical 26.1–26.2 binary is compiled against 26.1:
 .\gradlew.bat build '-Ptarget=26.1' --no-daemon
 ```
 
-Output: `build/compat-26.1/libs/litematica-storages-plus-1.3.1+mc26.1-26.2.jar`.
+Output: `build/compat-26.1/libs/litematica-utils-2.0.0+mc26.1-26.2.jar`.
 
 The normal build without `target` continues to produce the separate Minecraft 26.3 variant. Both variants use the same mod ID, settings, storage schema, logo and translations. Install only the variant matching the Minecraft version. Exact data-version checks still protect saved observations from being interpreted with a different game's registries.
 
@@ -25,10 +23,10 @@ This avoids separate maintained copies of the mod. The test-only adapters under 
 After copying the canonical JAR to `build/ports`, run these sequentially. They use generated test worlds in `run-smoke`, never user saves.
 
 ```powershell
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1' '-PbinaryUnderTest=build/ports/litematica-storages-plus-1.3.1+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.1' '-PbinaryUnderTest=build/ports/litematica-storages-plus-1.3.1+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.2' '-PbinaryUnderTest=build/ports/litematica-storages-plus-1.3.1+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.2' '-PbinaryUnderTest=build/ports/litematica-storages-plus-1.3.1+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1' '-PbinaryUnderTest=build/ports/litematica-utils-2.0.0+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.1' '-PbinaryUnderTest=build/ports/litematica-utils-2.0.0+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.2' '-PbinaryUnderTest=build/ports/litematica-utils-2.0.0+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.2' '-PbinaryUnderTest=build/ports/litematica-utils-2.0.0+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
 ```
 
 The `26.2` profile supplies that client's dependencies and test driver. It is not a second published binary. `binaryUnderTest` removes development client output from the runtime classpath; the test asserts the actual production class origin matches the specified JAR.

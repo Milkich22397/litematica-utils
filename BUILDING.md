@@ -1,6 +1,6 @@
-# Building Litematica Storages+
+# Building Litematica Utils
 
-Use **JDK 25** and the included Gradle wrapper to build the project. The 1.21.11 artifact targets Java 21; the 26.x artifacts target Java 25. Run the commands below from the repository root.
+Use **JDK 25** and the included Gradle wrapper to build the project. The 2.0.0 artifacts target Java 25. Build the older 1.21.11 artifact from the 1.3.1 source release. Run the commands below from the repository root.
 
 ## Source layout
 
@@ -43,9 +43,8 @@ For 1.21.11, also extract the nested `conditional-mixin-fabric-0.6.4.jar` from L
 
 | Minecraft supported by the artifact | Windows command | Installable output |
 | --- | --- | --- |
-| 26.3 | `.\gradlew.bat build` | `build/libs/litematica-storages-plus-1.3.1+mc26.3.jar` |
-| 26.1 / 26.1.1 / 26.1.2 / 26.2 | `.\gradlew.bat '-Ptarget=26.1' build` | `build/compat-26.1/libs/litematica-storages-plus-1.3.1+mc26.1-26.2.jar` |
-| 1.21.11 | `.\gradlew.bat -p compat/legacy '-Ptarget=1.21.11' build` | `build/compat-1.21.11/libs/litematica-storages-plus-1.3.1+mc1.21.11.jar` |
+| 26.3 | `.\gradlew.bat build` | `build/libs/litematica-utils-2.0.0+mc26.3.jar` |
+| 26.1 / 26.1.1 / 26.1.2 / 26.2 | `.\gradlew.bat '-Ptarget=26.1' build` | `build/compat-26.1/libs/litematica-utils-2.0.0+mc26.1-26.2.jar` |
 
 On Linux/macOS, replace `.\gradlew.bat` with `bash ./gradlew`. Use the normal JAR in Minecraft, not a sources, dev, or testmod JAR. Install only one addon artifact, plus the dependencies matching your game. The 26.2 profile supplies that client's integration driver; the canonical shared release is built using `target=26.1`.
 
@@ -57,11 +56,9 @@ Every `build` runs the pure logic checks. Minecraft integration uses generated w
 # Default 26.3 development integration
 .\gradlew.bat -PintegrationTests -PwithModMenu runSmoke
 
-# 1.21.11: actual remapped mod JAR and separate test mod, running on Java 21
-.\gradlew.bat -p compat/legacy '-Ptarget=1.21.11' -PintegrationTests -PwithModMenu productionSmoke
 ```
 
-Install a Java 21 toolchain for `productionSmoke`; Gradle itself still uses JDK 25. See [compat/README.md](compat/README.md) for tests of the same frozen JAR across all four 26.1–26.2 clients, and [compat/legacy/README.md](compat/legacy/README.md) for the 1.21.11 driver.
+See [compat/README.md](compat/README.md) for tests of the same frozen JAR across all four 26.1–26.2 clients, and [compat/legacy/README.md](compat/legacy/README.md) for the 1.21.11 driver.
 
 For optional Chest Tracker compatibility checks on 26.3, put Chest Tracker 2.8.4+26.3 and YACL 3.9.7 for Fabric in `libs/integration/` and add `-PwithChestTracker`. Recovery tests deliberately exercise corrupt-file and blocked-write cases; inspect the final `run-smoke/smoke-result.txt`, not only the error messages in the log.
 

@@ -27,12 +27,19 @@ public final class LitematicaInventoriesClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        var mod = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("litematicainventories").orElseThrow();
+        if (!net.fabricmc.fabric.api.resource.v1.ResourceLoader.registerBuiltinPack(
+                Identifier.fromNamespaceAndPath("litematicainventories", "litematica_ru"), mod,
+                net.minecraft.network.chat.Component.literal("Litematica — русский перевод"),
+                net.fabricmc.fabric.api.resource.v1.pack.PackActivationType.ALWAYS_ENABLED)) {
+            org.slf4j.LoggerFactory.getLogger("StoragesPlus").warn("Unable to register the Litematica Russian resource pack");
+        }
         SessionInventoryCache.size();
         TrackedStorageStore.load();
         StorageLocator.initialize();
         ContainerRecorder.initialize();
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { TrackedStorageStore.awaitWrites(); SessionInventoryCache.shutdown(); });
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h,c) -> {StorageLocator.reset();ContainerRecorder.disconnected();SessionInventoryCache.flush();TrackedStorageStore.flush();});
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { PlacementInventories.shutdown(); TrackedStorageStore.awaitWrites(); SessionInventoryCache.shutdown(); });
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h,c) -> {PlacementInventories.flush();StorageLocator.reset();ContainerRecorder.disconnected();SessionInventoryCache.flush();TrackedStorageStore.flush();});
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             SessionInventoryCache.tick();
             TrackedStorageStore.tick(client);

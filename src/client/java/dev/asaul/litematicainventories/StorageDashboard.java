@@ -29,11 +29,12 @@ public abstract class StorageDashboard extends GuiBase {
     private final Map<String,String> drafts=new HashMap<>();
     private record Region(String key,int top,int bottom){}
     private final List<Region> regions=new ArrayList<>();
-    private enum Kind { BOOL,INT,LONG,TEXT,COLOR }
+    private enum Kind { BOOL,INT,LONG,TEXT,COLOR,RGB }
     private record Option(String field,String label,String help,Kind kind,long min,long max){}
     private final Map<String,GuiTextFieldGeneric> inputs=new HashMap<>();
     protected final Map<String,ButtonGeneric> controls=new HashMap<>();
     private static final List<Option> PREFS=List.of(
+        new Option("interfaceColor","dashboard.color.interface","dashboard.color.interface.help",Kind.RGB,0,0),
         new Option("resourceTracking","dashboard.accounting","dashboard.accounting.help",Kind.BOOL,0,0),
         new Option("includeTrackedResources","dashboard.sources","dashboard.sources.help",Kind.BOOL,0,0),
         new Option("resourceBreakdown","dashboard.breakdown","storages.breakdown.help",Kind.BOOL,0,0),
@@ -52,7 +53,7 @@ public abstract class StorageDashboard extends GuiBase {
         previous=parent instanceof StorageDashboard d?d.previous:parent;materialList=list;tab=initialTab;
         before=copy(parent instanceof StorageDashboard d?d.before:StorageSettings.INSTANCE);
         var opening=ContainerRecorder.active();containerKeys=keys!=null?List.copyOf(keys):parent instanceof StorageDashboard d?d.containerKeys:opening==null?List.of():opening.adapter.halves().stream().map(p->new CacheKey(opening.server,opening.dimension,p)).toList();
-        setParent(previous);title="Litematica Storages+";useTitleHierarchy=false;
+        setParent(previous);title="Litematica Utils";useTitleHierarchy=false;
     }
     private static StorageSettings copy(StorageSettings s){var g=new Gson();return g.fromJson(g.toJson(s),StorageSettings.class);}
     protected static String tr(String key,Object...args){return Component.translatable(key,args).getString();}
@@ -96,13 +97,14 @@ public abstract class StorageDashboard extends GuiBase {
         if(o.kind()==Kind.BOOL){String status=tr((Boolean)value(o)?"dashboard.yes":"dashboard.no");button(o.field(),8,y,w,font.plainSubstrByWidth(label,Math.max(20,w-font.width(status)-20))+"  "+status,()->{describe(o.field(),label,tr(o.help()));put(o,!(Boolean)value(o));initGui();});}
         else{
             int iw=Math.min(100,Math.max(62,w/3));button(o.field()+".label",8,y,w-iw-4,label,()->describe(o.field(),label,tr(o.help())));
-            var f=new GuiTextFieldGeneric(leftRight-8-iw,y+2,iw,16,font);f.setMaxLengthWrapper(o.kind()==Kind.TEXT?100:18);f.setValueWrapper(drafts.getOrDefault(o.field(),o.kind()==Kind.COLOR?String.format("%08X",(int)value(o)):value(o).toString()));inputs.put(o.field(),f);
+            var f=new GuiTextFieldGeneric(leftRight-8-iw,y+2,iw,16,font);f.setMaxLengthWrapper(o.kind()==Kind.TEXT?100:18);f.setValueWrapper(drafts.getOrDefault(o.field(),o.kind()==Kind.RGB?String.format("#%06X",(int)value(o)&0xFFFFFF):o.kind()==Kind.COLOR?String.format("%08X",(int)value(o)):value(o).toString()));inputs.put(o.field(),f);
             addTextField(f,t->{describe(o.field(),label,tr(o.help()));drafts.put(o.field(),t.getValueWrapper());boolean valid=update(o,t.getValueWrapper());if(valid)invalidFields.remove(o.field());else invalidFields.add(o.field());invalidInput=!invalidFields.isEmpty();var done=controls.get("done");if(done!=null)done.setEnabled(!invalidInput);var clean=controls.get("storage.cleanup");if(clean!=null)clean.setEnabled(!invalidFields.contains("cleanupHours"));return valid;});
         }
     }
     private boolean update(Option o,String text){try{
         switch(o.kind()){
             case TEXT -> {if(text.isBlank()||text.length()>o.max())return false;put(o,text);}
+            case RGB -> {String rgb=text.startsWith("#")?text.substring(1):text;if(!rgb.matches("[0-9a-fA-F]{6}"))return false;put(o,Integer.parseInt(rgb,16));}
             case COLOR -> {if(!text.matches("[0-9a-fA-F]{8}"))return false;put(o,(int)Long.parseLong(text,16));}
             case INT -> {long v=Long.parseLong(text);if(v<o.min()||v>o.max())return false;put(o,(int)v);}
             case LONG -> {long v=Long.parseLong(text);if(v<o.min()||v>o.max())return false;put(o,v);}
@@ -137,7 +139,7 @@ public abstract class StorageDashboard extends GuiBase {
     @Override public final void onClose(){cancel();}
     @Override public boolean onKeyTyped(net.minecraft.client.input.KeyEvent event){if(event.key()==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){cancel();return true;}return super.onKeyTyped(event);}
     @Override protected final void drawTitle(GuiContext g,int mx,int my,float dt){}
-    @Override protected final void drawScreenBackground(GuiContext g,int mx,int my){super.drawScreenBackground(g,mx,my);g.fill(4,30,leftRight,height-4,0x90202020);g.fill(railX,30,width-4,height-4,0xB0181818);g.fill(railX-4,30,railX-2,height-4,0xFF777777);if(tab==0)drawStorageBackground(g,mx,my);else for(var r:regions)if(r.key().equals(selected))g.fill(6,r.top()-1,leftRight-6,r.bottom(),0x705599FF);}
+    @Override protected final void drawScreenBackground(GuiContext g,int mx,int my){super.drawScreenBackground(g,mx,my);g.fill(4,30,leftRight,height-4,InterfaceTheme.tone(0x90191919));g.fill(railX,30,width-4,height-4,InterfaceTheme.tone(0xB0141414));g.fill(railX-4,30,railX-2,height-4,InterfaceTheme.tone(0xFF666666));if(tab==0)drawStorageBackground(g,mx,my);else for(var r:regions)if(r.key().equals(selected))g.fill(6,r.top()-1,leftRight-6,r.bottom(),InterfaceTheme.tone(0xA0494949));}
     @Override protected final void drawContents(GuiContext g,int mx,int my,float dt){
         if(tab==0)drawStorages(g,mx,my,dt);else if(optionCount==0)g.text(font,tr("dashboard.empty"),10,40,0xFFBBBBBB);
         String heading=infoTitle.isBlank()?tr("dashboard.info.title"):infoTitle;String body=infoBody.isBlank()?tr(tab==0?"dashboard.info.storage":"dashboard.info.setting"):infoBody;
@@ -146,7 +148,7 @@ public abstract class StorageDashboard extends GuiBase {
         for(int n=0;n<Math.min(2,titleLines.size())&&y+10<=maxY;n++,y+=11)g.text(font,titleLines.get(n),railX+8,y,0xFFFFFFFF);
         y+=5;int infoStart=y;var lines=font.split(Component.literal(body),w);int capacity=Math.max(0,(maxY-y)/11);infoOffset=Math.clamp(infoOffset,0,Math.max(0,lines.size()-Math.max(1,capacity)));
         for(int n=infoOffset;n<lines.size()&&y+10<=maxY;n++,y+=11)g.text(font,lines.get(n),railX+8,y,0xFFBBBBBB);
-        if(capacity>0&&lines.size()>capacity){int track=maxY-infoStart,handle=Math.max(6,track*capacity/lines.size());int top=infoStart+(track-handle)*infoOffset/(lines.size()-capacity);g.fill(width-10,infoStart,width-8,maxY,0xFF444444);g.fill(width-10,top,width-8,top+handle,0xFFBBBBBB);}
+        if(capacity>0&&lines.size()>capacity){int track=maxY-infoStart,handle=Math.max(6,track*capacity/lines.size());int top=infoStart+(track-handle)*infoOffset/(lines.size()-capacity);g.fill(width-10,infoStart,width-8,maxY,InterfaceTheme.tone(0xFF444444));g.fill(width-10,top,width-8,top+handle,InterfaceTheme.tone(0xFFBBBBBB));}
         if(tab!=0)g.text(font,tr("dashboard.list.count",optionCount),72,height-22,0xFFAAAAAA);
     }
     @Override public final boolean onMouseClicked(MouseButtonEvent event,boolean doubleClick){

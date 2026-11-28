@@ -113,22 +113,22 @@ public class TrackedStoragesScreen extends StorageDashboard {
     @Override protected void drawStorageBackground(GuiContext g,int mx,int my){
         var over=hit(mx,my);
         for(var l:visibleLines()){int y=tableY+l.y()-scroll;
-            g.fill(8,y,leftRight-8,y+l.height()-1,l.entry()==null?0xB0202020:l.entry().key().equals(selectedStorage)?0xA0405068:0x80303030);
-            if(dragging&&over!=null&&over.group().equals(l.group()))g.fill(8,y,leftRight-8,y+l.height()-1,0x505599FF);
+            g.fill(8,y,leftRight-8,y+l.height()-1,l.entry()==null?InterfaceTheme.tone(0xB0202020):l.entry().key().equals(selectedStorage)?InterfaceTheme.tone(0xA0474747):InterfaceTheme.tone(0x80272727));
+            if(dragging&&over!=null&&over.group().equals(l.group()))g.fill(8,y,leftRight-8,y+l.height()-1,InterfaceTheme.tone(0x60656565));
         }
     }
     @Override protected void drawStorages(GuiContext g,int mx,int my,float dt){
         int textWidth=Math.max(55,leftRight-50);var hovered=hit(mx,my);
         for(var l:visibleLines()){
             int y=tableY+l.y()-scroll;var e=l.entry();
-            if(e==null){String label=(collapsed.contains(l.group())?"\u25B6 ":"\u25BC ")+StorageGroups.name(StorageGroups.server(),l.group())+" ("+groupSizes.getOrDefault(l.group(),0)+")";label=font.plainSubstrByWidth(label,leftRight-28);g.text(font,label,14,y+6,0xFFDDDDDD);int end=20+font.width(label);if(end<leftRight-14)g.fill(end,y+11,leftRight-14,y+12,0xFF777777);continue;}
+            if(e==null){String label=(collapsed.contains(l.group())?"\u25B6 ":"\u25BC ")+StorageGroups.name(StorageGroups.server(),l.group())+" ("+groupSizes.getOrDefault(l.group(),0)+")";label=font.plainSubstrByWidth(label,leftRight-28);g.text(font,label,14,y+6,0xFFDDDDDD);int end=20+font.width(label);if(end<leftRight-14)g.fill(end,y+11,leftRight-14,y+12,InterfaceTheme.tone(0xFF777777));continue;}
             g.item(icon(e),13,y+3);
             g.text(font,font.plainSubstrByWidth(name(e),textWidth),33,y+3,e.valid()?0xFFFFFFFF:0xFF999999);
             g.text(font,font.plainSubstrByWidth(detail(e),textWidth),33,y+14,0xFFAAAAAA);
             g.text(font,font.plainSubstrByWidth(coordinates(e),leftRight-26),13,y+26,0xFFCCCCCC);
             if(!dragging&&mx<leftRight&&hovered==l)g.getGuiGraphics().setTooltipForNextFrame(font,List.of(Component.literal(name(e)),Component.literal(coordinates(e)),Component.literal(StorageGroups.name(e.key().server(),e.group())),Component.translatable(e.valid()?"storages.manager.saved":"storages.manager.invalid"),Component.translatable("storages.groups.drag")),Optional.empty(),mx,my);
         }
-        if(dragging&&pressedEntry!=null&&mx<leftRight-20){var e=TrackedStorageStore.get(pressedEntry);if(e!=null){g.fill(mx+8,my+8,Math.min(leftRight,mx+font.width(name(e))+22),my+24,0xDD101010);g.text(font,font.plainSubstrByWidth(name(e),Math.max(20,leftRight-mx-18)),mx+12,my+12,0xFFFFFFFF);}}
+        if(dragging&&pressedEntry!=null&&mx<leftRight-20){var e=TrackedStorageStore.get(pressedEntry);if(e!=null){g.fill(mx+8,my+8,Math.min(leftRight,mx+font.width(name(e))+22),my+24,InterfaceTheme.tone(0xDD101010));g.text(font,font.plainSubstrByWidth(name(e),Math.max(20,leftRight-mx-18)),mx+12,my+12,0xFFFFFFFF);}}
         if(rows.isEmpty()&&!query.isBlank())g.text(font,tr("storages.manager.empty"),12,tableY+26,0xFFAAAAAA);
     }
     @Override protected boolean storageClick(net.minecraft.client.input.MouseButtonEvent event,boolean doubleClick){

@@ -2,6 +2,7 @@ def selectedTarget = project.property('target').toString()
 def adaptLine = { String line ->
     line = line.replace('InputConstants.Type.KEYBOARD', 'InputConstants.Type.KEYSYM')
                .replace('.itemCopies()', '.allItemsCopyStream()')
+               .replace('new DirectoryEntry(DirectoryEntryType.FILE, path, p.getFileName().toString(), "", false)', 'new DirectoryEntry(DirectoryEntryType.FILE, path, p.getFileName().toString(), "")')
                .replace('InputConstants.isKeyDown(', 'InputConstants.isKeyDown(Minecraft.getInstance().getWindow(),')
                .replace('Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;', 'Lcom/mojang/blaze3d/pipeline/RenderPipeline;')
     if(line.contains('@ModifyArgs')&&line.contains('BlitRenderState;<init>')){

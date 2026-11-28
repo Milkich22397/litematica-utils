@@ -12,6 +12,6 @@ public abstract class ClientLevelMixin {
  @Inject(method="setServerVerifiedBlockState",at=@At("RETURN"))
  private void storage$invalidate(BlockPos pos,BlockState state,int flags,CallbackInfo ci){
   var c=Minecraft.getInstance();if(c.level!=(Object)this)return;
-  var key=new CacheKey(SessionContext.serverId(c),SessionContext.dimensionId(c),pos);SessionInventoryCache.get(key);TrackedStorageStore.blockChanged(pos);
+  var key=new CacheKey(SessionContext.serverId(c),SessionContext.dimensionId(c),pos);SessionInventoryCache.get(key);TrackedStorageStore.blockChanged(pos);PlacementInventories.blockChanged(pos);
  }
 }

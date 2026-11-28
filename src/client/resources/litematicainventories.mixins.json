@@ -17,12 +17,19 @@
     "GuiListLayoutAccess",
     "ClientLevelMixin",
     "ResourceMaterialRowMixin",
+    "ButtonLabelAccess",
+    "MaterialSearchRowMixin",
     "ResourceMaterialSorterMixin",
     "ResourceMaterialListAccess",
     "ResourceMaterialBrowserMixin",
     "ResourceProgressMixin",
     "ResourceMaterialHudMixin",
-    "ResourceListRevisionMixin"
+    "ResourceListRevisionMixin",
+    "InventoryVerifierMixin",
+    "LitematicaRussianMixin",
+    "TileMainMenuMixin",
+    "MainMenuCardMixin", "SchematicGridMixin", "OrbitSchematicBrowserMixin", "PreviewSpriteAccess", "DirectoryCardMixin", "SchematicThumbnailAccess",
+    "PlacementRemovalMixin"
   ],
   "injectors": {
     "defaultRequire": 1
