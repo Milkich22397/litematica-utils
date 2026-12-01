@@ -38,7 +38,7 @@ public final class ContainerRecorder {
         UseBlockCallback.EVENT.register((p,w,h,hit)-> { if(h==InteractionHand.MAIN_HAND && w instanceof ClientLevel cw) candidate=new Candidate(cw,hit.getBlockPos().immutable(),cw.getBlockState(hit.getBlockPos()),System.currentTimeMillis()); return InteractionResult.PASS; });
         ScreenEvents.AFTER_INIT.register((c,s,w,h)-> {
             if(!(s instanceof AbstractContainerScreen<?> screen)) return;
-            if(active!=null && active.menu==screen.getMenu()) return; // GUI resize
+            if(active!=null && active.menu==screen.getMenu()) return; // Изменение размера интерфейса.
             Candidate hit=candidate; candidate=null; active=null; status="";
             if(hit==null||hit.world!=c.level||System.currentTimeMillis()-hit.time>2000||c.player==null||c.player.blockPosition().distSqr(hit.pos)>100||!c.level.getBlockState(hit.pos).equals(hit.state)) return;
             ContainerMenuAdapter a=ContainerMenuAdapter.create(screen.getMenu(),hit.pos,hit.state);
@@ -63,15 +63,14 @@ public final class ContainerRecorder {
         }
         return true;
     }
-    /** Invoked only AFTER vanilla has applied a server packet on the client thread. */
+    // Вызывается после того, как Minecraft применит пакет сервера в клиентском потоке
     public static void received(int id,boolean full) {
         Opening o=active; var c=Minecraft.getInstance();
         if(o==null||o.world!=c.level||c.player==null||c.player.containerMenu!=o.menu||id!=o.menu.containerId) return;
         if(full) o.synchronizedMenu=true;
         snapshotMenu(o);
     }
-    /** Vanilla may suppress an echo for an accepted predicted click. Read only menus
-     * whose initial full packet has been applied; later corrections overwrite this observation. */
+    // Minecraft может не прислать ответный пакет на принятый предсказанный клик. Читаем только меню, для которых уже применён первый полный пакет. Последующие исправления обновят запись
     private static void snapshotMenu(Opening o) {
         if(!o.synchronizedMenu||Minecraft.getInstance().level!=o.world||!validate(o)) return;
         boolean resources=StorageSettings.INSTANCE.resourceTracking&&TrackedStorageStore.tracked(o);

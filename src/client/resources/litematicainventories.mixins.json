@@ -10,6 +10,7 @@
     "GhostItemRendererMixin",
     "GhostOversizedItemMixin",
     "SchematicMetadataMixin",
+    "SchematicReadAccess",
     "MaterialListSchematicAccess",
     "MaterialListPlacementAccess",
     "MaterialListGuiMixin",
@@ -28,8 +29,11 @@
     "InventoryVerifierMixin",
     "LitematicaRussianMixin",
     "TileMainMenuMixin",
-    "MainMenuCardMixin", "SchematicGridMixin", "OrbitSchematicBrowserMixin", "PreviewSpriteAccess", "DirectoryCardMixin", "SchematicThumbnailAccess",
-    "PlacementRemovalMixin"
+    "MainMenuCardMixin", "CheckBoxThemeMixin", "SliderThemeMixin", "DropDownThemeMixin",
+    "SchematicGridMixin", "SchematicGridAccess", "SchematicBreadcrumbsMixin", "OrbitSchematicBrowserMixin", "PreviewSpriteAccess", "DirectoryCardMixin", "SchematicThumbnailAccess",
+    "ExpandedPreviewMouseMixin",
+    "PlacementRemovalMixin",
+    "PlacementGroupsButtonMixin"
   ],
   "injectors": {
     "defaultRequire": 1

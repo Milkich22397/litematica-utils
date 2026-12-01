@@ -2,6 +2,7 @@ package dev.asaul.litematicainventories.mixin;
 
 import dev.asaul.litematicainventories.StorageSettings;
 import dev.asaul.litematicainventories.DirectoryCard;
+import dev.asaul.litematicainventories.SchematicBrowserView;
 import fi.dy.masa.litematica.gui.widgets.WidgetSchematicBrowser;
 import fi.dy.masa.malilib.gui.GuiScrollBar;
 import fi.dy.masa.malilib.gui.widgets.*;
@@ -26,9 +27,12 @@ public abstract class SchematicGridMixin<T, W extends WidgetListEntryBase<T>> {
 
     @Inject(method = "reCreateListEntryWidgets", at = @At("HEAD"), cancellable = true)
     private void storages$grid(CallbackInfo ci) {
-        if (!StorageSettings.INSTANCE.tileInterface || !((Object)this instanceof WidgetSchematicBrowser browser)) return;
-        // SchematicPreview supplies its own browser subclass, including its interactive side panel.
+        if (!((Object)this instanceof WidgetSchematicBrowser browser)) return;
+        // У SchematicPreview свой браузер с интерактивной боковой панелью
         if (browser.getClass() != WidgetSchematicBrowser.class) return;
+        var settings = StorageSettings.INSTANCE;
+        if (!(SchematicBrowserView.canToggle()
+                ? Boolean.TRUE.equals(settings.schematicTiles) : settings.tileInterface)) return;
         int availableHeight = browserHeight - browserPaddingY - browserEntriesOffsetY;
         if (availableHeight < 36 || browserEntryWidth < 48) return;
 

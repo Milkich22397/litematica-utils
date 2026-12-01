@@ -1,93 +1,132 @@
-# Litematica Utils
+# Litematica Utils 2.1.1 — Minecraft Java / Fabric
 
-**Preview schematics in 3D, plan crafting, and count materials from tracked storages.**
+Обновление существующего Litematica Session Inventories / Storage Preview. Автор asaul, лицензия MIT. Сохранены запись содержимого в .litematic, цветной предпросмотр слотов, отдельный список содержимого схемы, F8–F10 и существующий кеш. Добавлен независимый постоянный учёт строительных ресурсов.
 
-Litematica Utils, formerly Litematica Storages+, is a client-side Fabric addon for Litematica. It helps you preserve the contents of containers in your schematics and track building materials stored around your world.
+## Установка
 
-## Features
+Для Minecraft **26.1, 26.1.1 и 26.1.2** используется `litematica-utils-2.1.1+mc26.1.jar`, для **26.2** — `litematica-utils-2.1.1+mc26.2.jar`, для **26.3** — `litematica-utils-2.1.1+mc26.3.jar`. В папке `mods` замените прежний JAR аддона файлом для вашей версии Minecraft.
 
-### Schematics and crafting
-Browse schematics using the classic layout or textured tiles. Drag to rotate the selected schematic in the 3D preview and scroll to zoom. Open **Raw materials** for a sortable table or an interactive recipe graph. Drag to pan, scroll to zoom, and fold recipe branches to count crafted items directly. **Container contents** in Schematic Verifier compares observed inventories slot by slot. With Chest Tracker installed, search for an individual material from its Material List row.
+Для поддерживаемых версий Minecraft нужна Java 25.
 
-### Container contents in schematics
-Record the contents of containers you open and save those observations into your schematics. Preview expected contents, compare them with the actual container, and view a separate list of items required inside schematic containers.
+Зависимости выбираются под версию самой игры:
 
-### Resources from tracked storages
-Mark a container using the icon in its title bar. Switch between **Inventory only** and **Inventory + storages** to include tracked resources in both the Material List and Info HUD.
+| Minecraft | Fabric API | Litematica | MaLiLib | Mod Menu (необязательно) |
+| --- | --- | --- | --- | --- |
+| 26.1 / 26.1.1 / 26.1.2 | 0.155.3+26.1.2 | 0.27.14 | 0.28.12 | 18.0.2 |
+| 26.2 | 0.161.0+26.2 | 0.28.8 | 0.29.6 | 20.0.3 |
+| 26.3 | 0.163.0+26.3 | 0.29.1 | 0.30.2 | 21.0.0 |
 
-Saved contents remain available after leaving the area, unloading chunks, or restarting the game. Double chests count as one storage, and tracked ender chest contents are associated with your player.
+Сборка и проверка JAR для 26.1.x и 26.2 описаны в `compat/README.md`. В обеих сборках полноэкранный 3D-предпросмотр схем использует GPU.
 
-### Clear slot comparisons
-Compare schematic and actual contents using simple colors:
+Тестовая среда: Java 25, Minecraft 26.3, Fabric Loader 0.19.5, Fabric API 0.163.0+26.3, Litematica 0.29.1, malilib 0.30.2. Mod Menu 21.0.0 необязателен. Совместный прогон выполнен с Chest Tracker 2.8.4+26.3 и YACL 3.9.7; базовая версия также проверялась отдельным прогоном без Chest Tracker. Серверная часть аддона не нужна.
 
-- **Blue:** a required item is missing, shown as a translucent preview.
-- **Red:** the slot contains the wrong item.
-- **Yellow:** the item matches, but its quantity differs.
-- **Pink:** the slot contains an extra item.
-- Matching and empty slots keep their normal appearance.
+## Необязательный поиск через Chest Tracker
 
-### Movable tracking icon
-Click the icon to toggle tracking. Hold and drag it to change its position without opening settings. Positions are saved for each supported menu type.
+При установленном Chest Tracker в каждой строке обычного Material List и отдельного списка предметов внутри хранилищ доступен поиск выбранного предмета. Если Chest Tracker уже добавил свою кнопку Search, повторная не создаётся; если его встроенная построчная кнопка отключена, дополнение добавляет кнопку с лупой.
 
-## Storage organization and search
+Нажатие ищет только предмет этой строки и закрывает меню для просмотра штатной подсветки Chest Tracker. Учитываются сохранённые им наблюдения, текущее измерение и его настройки дальности поиска. Ресурсы других строк не добавляются к запросу. Это отдельное действие от общего Search Missing.
 
-Browse tracked storages, search their saved contents (including items inside shulker boxes), edit names, and view coordinates and dimensions. Use **Locate** to highlight a selected container through walls for 15 seconds with smooth fade-in and fade-out. Opening the located container dismisses its outline; either half works for a double chest. Locating works in the current dimension and does not require Chest Tracker.
+Без Chest Tracker кнопки скрыты, а запись чертежей и учёт отмеченных хранилищ продолжают работать независимо. Интеграция не копирует базу Chest Tracker и не меняет его настройки или группы ресурсов дополнения.
 
-Organize storages into persistent groups and choose which group supplies resources to both the Material List and Info HUD. Bind a group to an individual schematic file for separate resource sources per schematic. These bindings do not reserve items.
+## Языки
 
-Collapse group headings or hold the left mouse button on a storage and drag it to another group. Display filtering and the group used for resource counts are independent. In an open tracked container, click its title to edit its local name: Enter saves, Escape cancels the edit, and clicking elsewhere or closing the menu saves it.
+Поддерживаются английский (`en_us`), русский (`ru_ru`) и русский дореформенный (`rpr`). Перевод мода выбирается автоматически по языку Minecraft. Для дореформенного перевода выберите «Русскій дореформенный (Россійская имперія)». Принципы этого перевода, краткий словарь терминов и источники правописания: `LOCALIZATION-rpr.md`.
 
-An optional resource-source breakdown shows inventory, ender chest and selected storage totals. It is disabled by default. Shulker-box comparisons show a compact summary; hold Shift for internal slot differences and use Shift + mouse wheel to browse longer comparisons.
+## Учёт ресурсов
 
-Container comparisons use individual slots. The old whole-container comparison mode and F7 shortcut have been removed.
+1. Откройте поддерживаемый контейнер обычным способом. После начальной синхронизации нажмите кнопку с приложенной иконкой возле правого верхнего края меню.
+2. Зелёная рамка означает, что контейнер отмечен. Повторное нажатие исключает его из учёта.
+3. В обычном Material List выберите «Ресурсы: инвентарь + хранилища». В Available показывается собранное, в Missing — остаток; внизу — общий прогресс. При 640 необходимых, 128 в инвентаре и 320 в отмеченном сундуке показывается 448 / 640, остаток 192, 70%.
+4. Режим «Ресурсы: инвентарь» возвращает стандартные значения Litematica. Выбор режима сохраняется. При избытке общий прогресс ограничивается 100%, остаток — нулём.
 
-## Supported containers
+Игнорирование и сортировка в Material List поддерживаются. Множитель применяется к потребности, а не к имеющимся ресурсам. При множителе 1 потребность берётся из ещё не построенного; при большем множителе используется total × multiplier, как в исходном интерфейсе Litematica. Учёт вложенных шалкеров использует штатный алгоритм Litematica.
 
-Chests, trapped chests, barrels, shulker boxes, hoppers, dispensers, droppers, furnaces, blast furnaces, smokers, and brewing stands.
+Поддерживаются сундуки и большие сундуки, ловушки-сундуки, бочки, шалкеры, воронки, печи/коптильни/плавильные печи, варочные стойки, раздатчики, выбрасыватели и эндер-сундуки. Большой сундук — одна запись. Эндер-содержимое — одна запись на игрока и мир/сервер, общая для измерений и точек доступа. Если Litematica уже считает эндер-кеш Chest Tracker, второй экземпляр этого содержимого не прибавляется.
 
-Ender chests support resource tracking; their contents are not written into schematics.
+## Единое окно — 1.3.0
 
-## How it works
+В 1.3.1 у отмеченного хранилища название сразу становится прозрачным полем с тонкой рамкой; отдельной кнопки переименования нет. Поле не получает фокус автоматически: нажмите на название, чтобы редактировать. Enter сохраняет, Escape отменяет введённое имя, нажатие вне поля или закрытие окна сохраняет его. Неотмеченные хранилища сохраняют обычный заголовок.
 
-The addon remembers contents observed when you open a container. It does not scan unopened containers or read changes inside closed storages remotely. Open a tracked container again to refresh its saved contents.
+F10 открывает вкладку хранилищ. Наверху находятся три вкладки: «Хранилища», «Настройки», «Управление данными». Слева — список или параметры, справа — поиск, сведения о выбранном пункте, запись, наложение, сброс, отмена и «Готово».
 
-Schematic recording and resource tracking are independent. You can use tracked resources while schematic recording is disabled.
+- Поиск хранилищ находит имена контейнеров, группы, координаты и сохранённые предметы. Поиск настроек ищет по названию и описанию; у каждой вкладки свой запрос.
+- Нажатие на хранилище показывает справа имя, группу, координаты, давность наблюдения и краткое содержимое. Справа также доступны поиск в мире, редактирование и удаление выбранной записи. Группы по-прежнему сворачиваются и принимают перенос мышью.
+- Выбор настройки показывает назначение и допустимые значения. Цвета редактируются прямо в списке как AARRGGBB; прокрутка левой части открывает остальные параметры, правой — длинное описание.
+- «Готово» сохраняет настройки. «Отменить» и Escape возвращают настройки на момент открытия окна. «Сброс» возвращает исходное значение выбранной настройки, а без выбора — настройки текущей вкладки. Ошибочный ввод сохраняется между вкладками и блокирует сохранение до исправления.
+- Подтверждённая очистка данных, группировка и привязки хранилищ применяются сразу и не откатываются кнопкой отмены настроек. Отмена не изменяет содержимое реальных контейнеров.
 
-## Requirements
+## Новое в 1.2.0
 
-- Minecraft Java Edition **1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, or 26.3**
-- **Java 21 or later** for 1.21.11; **Java 25 or later** for 26.x
-- **Fabric Loader**
-- **Fabric API**
-- **Litematica**
-- **MaLiLib**
+- В списке хранилищ группы разделены заголовками с линиями и сворачиваются нажатием. Для переноса удерживайте ЛКМ на имени хранилища и отпустите над заголовком или строкой нужной группы. У края списка работает прокрутка при переносе.
+- Фильтр отображения и учитываемая группа независимы. Кнопка учёта перебирает группы, даже когда показываются все хранилища; привязка к схематике использует выбранную учитываемую группу.
+- В окне отмеченного сундука кнопка «…» открывает редактор местного имени. Enter сохраняет, Escape отменяет. Имя видно в заголовке и менеджере; серверное имя блока не меняется.
+- Главное меню F10 даёт прямой доступ к отмеченным хранилищам, управлению данными и остальным настройкам. «Готово» находится по центру под остальными кнопками.
+- В управлении данными можно изменить срок устаревания наблюдений и отдельно удалить наблюдения и отмеченные хранилища старше заданного числа часов во всех мирах/серверах. Очистка требует подтверждения, записи без известной даты сохраняются. Устаревание само по себе не удаляет постоянные отмеченные хранилища.
+- Очистка контейнера, мира/сервера, всех миров и отмеченных хранилищ требует подтверждения; F9 также запрашивает подтверждение. Кеш для схематик и постоянный учёт ресурсов остаются независимыми.
+- Исправлен символ LF в подсказке иконки учёта: текст выводится двумя отдельными строками.
 
-**Mod Menu** is optional. Tested alongside **Chest Tracker 2.8.4+26.3**.
+## Поиск, группы и подсветка хранилищ — 1.1.0
 
-Choose the artifact matching your Minecraft version and install only one copy of the addon:
+В основном блоке кнопок Material List появилась кнопка «Хранилища…». Также меню открывается через F10 → настройки учёта ресурсов → «Хранилища…».
 
-| Minecraft | Addon artifact |
-| --- | --- |
-| 1.21.11 | Previous release, `litematica-storages-plus-1.3.1+mc1.21.11.jar` |
-| 26.1 / 26.1.1 / 26.1.2 / 26.2 | `litematica-utils-2.0.0+mc26.1-26.2.jar` (one shared file) |
-| 26.3 | `litematica-utils-2.0.0+mc26.3.jar` |
+- Поиск находит сохранённые предметы, включая содержимое шалкеров, а также названия хранилищ, группы и координаты. При поиске предмета строка показывает его сохранённое количество.
+- В строке контейнера указаны координаты и измерение; для большого сундука — обе половины. «Найти» закрывает меню и выделяет контейнер голубым контуром сквозь стены на 15 секунд. Контур плавно появляется и исчезает; открытие найденного хранилища (любой половины большого сундука) снимает подсветку. Подсветка доступна в текущем измерении. Эндер-содержимое принадлежит игроку, поэтому у него нет выдуманной физической координаты.
+- «Изменить» позволяет задать имя и группу. «Удалить» после подтверждения убирает только запись из учёта. Предметы в игре не меняются.
+- Создайте группы через «Управление группами…». Выберите группу фильтром и нажмите «Считать: …», чтобы учитывать именно её. «Все хранилища» включает все группы, «Без группы» — только неназначенные контейнеры. Инвентарь игрока остаётся общим.
+- Кнопка привязки связывает выбранную фильтром группу с файлом открытой схематики. Material List и Info HUD этой схематики используют её группу независимо от общего выбора. Другие файлы могут иметь свои привязки. Несохранённую схематику сначала нужно сохранить; перенос или переименование файла потребует новой привязки. Привязка выбирает источник подсчёта, но не резервирует предметы между схемами.
 
-Fabric API, Litematica and MaLiLib must match the game version. See [BUILDING.md](BUILDING.md) for the tested dependency versions. The Chest Tracker compatibility run above applies to 26.3; it is not a compatibility claim for every older Chest Tracker release.
+Группы, названия, выбор источника и привязки сохраняются вместе с наблюдениями в `tracked-storages.nbt`, отдельно для каждого мира/сервера и профиля. Удаление группы переводит её хранилища в «Без группы» и снимает связанные привязки, сохраняя содержимое. Очистка записей хранилищ сохраняет определения групп.
 
-Install the addon and its required dependencies in your client’s `mods` folder. No server-side installation is required.
+## Дополнительные сведения — по желанию
 
-## Settings and compatibility
+Разбивка доступного количества на инвентарь, эндер-сундук и выбранные хранилища **выключена по умолчанию**. Включается в настройках учёта ресурсов F10. Тогда при наведении на строку Material List показываются источники, общая сумма и остаток. Это работает в режиме «инвентарь + хранилища».
 
-Press **F10** to access addon settings, resource accounting, tracking icon options, and saved-data controls.
+При сравнении шалкера-предмета с ожидаемым шалкером из схематики подсказка кратко сообщает число отличающихся внутренних слотов. Зажмите Shift для списка «ожидается → фактически»; Shift + колесо переключает страницы по 8 отличий. Проверяются предметы, количество и компоненты, вложенность до четырёх уровней и максимум 256 отличий. Предметы не перемещаются автоматически.
 
-The window has **Storages**, **Preferences**, and **Data management** tabs. The sidebar provides contextual details, search, recording and overlay switches, Reset, Cancel, and Done. Search finds storage names, groups, coordinates and saved items, or settings by name and description. Destructive data operations require confirmation.
+## Настройки и положение кнопки
 
-The addon changes resource counts displayed in the Material List and Info HUD. It does not change which items are physically available to Easy Place.
+F10 → «Учёт ресурсов из хранилищ…»: включение учёта, режим подсчёта, показ кнопки, режим перемещения, сброс положения и очистка списка с подтверждением. В главном экране F10 сохранены прежние настройки записи и предпросмотра.
 
-English, modern Russian and pre-reform Russian (`rpr`) translations are included.
+Иконка без подложки находится в заголовке контейнера рядом с поиском Chest Tracker. Короткий клик включает или выключает отслеживание. Чтобы переместить иконку, зажмите левую кнопку и перетащите: настройки открывать не нужно. Удержание от 350 мс не переключает отслеживание; движение от 4 пикселей GUI также начинает перенос. Положение сохраняется отдельно для классов меню. «Сбросить положение» возвращает иконку в заголовок. Старые позиции внешней квадратной кнопки сохранены отдельно и не применяются к новому размещению.
 
-## Building and release notes
+На первой установке новая система учёта и кнопка включены, режим подсчёта — обычный инвентарь; запись в схематики по умолчанию выключена. Уже существующие значения настроек сохраняются.
 
-The repository maintains one shared implementation in `src/`. Version profiles and API adaptations live in `compat/`; generated sources stay under ignored build directories. Separate copies of the entire mod are not required for each Minecraft version.
+## Независимость и совместимость данных
 
-See [BUILDING.md](BUILDING.md) for dependencies and build instructions, and [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) for the 1.1.0 release notes.
+Mod ID `litematicainventories`, Java-пакет `dev.asaul.litematicainventories`, namespace данных схемы и каталог `config/litematicainventories` намеренно сохранены. Это позволяет использовать прежние настройки, снимки и схемы без переименования/переноса файлов. Новые поля настроек имеют значения по умолчанию.
+
+- `settings.json`: прежние и новые настройки, режим ресурсов, положения кнопки.
+- `containers.nbt` и `.bak`: существующий кеш содержимого для схематик.
+- `tracked-storages.nbt` и `.bak`: отдельная постоянная база отмеченных ресурсов.
+
+Отключение записи для схематик не останавливает обновление отмеченных ресурсов. Отключение учёта ресурсов приостанавливает его обновление, сохраняя базу; обычная запись продолжает работать. F9/очистка обычного кеша не затрагивают отмеченные хранилища. Очистка отмеченных хранилищ не трогает обычный кеш.
+
+Считаются только наблюдения текущего мира/сервера и выбранного профиля. Ресурсы отмеченных физических хранилищ этого мира суммируются по измерениям. Если сервер использует несколько миров за одним адресом, используйте существующее поле профиля в F10. Закрытые контейнеры автоматически не читаются. Известная смена блока или топологии сундука исключает старый снимок; следующее открытие обновляет отмеченное хранилище. Ненаблюдаемую замену одинакового блока вне загруженных чанков клиент определить не может.
+
+Время сохранения в интерфейсе не показывается. Количество доступного для Easy Place и исходные MaterialListEntry не изменяются: дополнительные значения применяются в Material List и Info HUD. При режиме «Инвентарь + хранилища» HUD показывает общий остаток с учётом отмеченных контейнеров и множителя. Полностью собранные и игнорируемые материалы скрываются. При обычном режиме сохраняется стандартный подсчёт HUD. Поиск Chest Tracker сохраняет собственную логику.
+
+## Исправления и прежние функции
+
+InventoryMenu и неизвестные реализации меню отбрасываются до getType(): обычный инвентарь больше не проходит через этот небезопасный вызов. Временные свойства контейнера (нагрев, открытие бочки, бутылки, редстоун) не считаются заменой блока. Открытие/закрытие бочки также не удаляет снимок для схематики; проверка типа, направления и топологии сохраняется.
+
+F8 — запись для схематик, F9 — очистка обычного кеша текущего мира, F10 — настройки. Цвета слотов и короткие подсказки сохранены; надписей над контейнером нет. Кнопка «В хранилищах» по-прежнему открывает отдельный список содержимого схемы; это другая функция, чем новый учёт строительных ресурсов.
+
+## Сборка и проверка
+
+`./gradlew.bat build` — основной JAR и sources JAR, 9 014 независимых проверок логики.
+
+`./gradlew.bat -PintegrationTests -PwithModMenu -PwithChestTracker runSmoke --offline --no-daemon` — отдельный тестовый клиент с Chest Tracker. Без `-PwithChestTracker` проверяется самостоятельная работа. Первый запуск сборки требует доступных Gradle/Minecraft/Fabric-зависимостей; проверка offline выполнена с подготовленным кешем. Тестовые моды не попадают в итоговый JAR и не подключаются при обычном запуске.
+
+Подробности текущей версии: `TEST-REPORT-1.1.0.md`, `TECHNICAL.md`, `BUILD-VERIFICATION.json`. Исходные изображения находятся в `src/client/resources/assets/litematicainventories/`: `icon.png` и `textures/gui/tracking.png`.
+
+В версии 1.0.3 исправлена проверка загрузки клиентских чанков: удаление от отмеченного шалкера или другого хранилища больше не исключает сохранённые ресурсы из Material List и Info HUD. Уже исключённое старой версией хранилище откройте один раз для обновления снимка.
+
+В версии 1.0.4 выполнен аудит производительности и сохранений. HUD и прогресс используют подготовленные данные до изменения ресурсов/списка. Содержимое вложенных шалкеров и мешков не пересчитывается каждый тик без изменений. Убраны лишние копии предметов и повторная сериализация. Кэш не переписывается при закрытии неизменённого контейнера; отложенная запись корректно ожидается, ошибки вызывают повторную попытку. При отключении освобождаются ссылки предпросмотра на мир. Форматы данных и управление сохранены.
+
+## Проверка содержимого при строительстве (26.3, предварительная сборка)
+
+В Schematic Verifier откройте «Содержимое хранилищ». Список показывает координаты контейнеров, совпадение содержимого либо непроверенное состояние. Подсказка строки перечисляет номера несовпадающих ячеек и необходимые предметы с количеством; нажатие подсвечивает позицию на 15 секунд. Сравнение строго по ячейкам, с учётом количества и компонентов предмета.
+
+Откройте контейнер для получения синхронизированного наблюдения. Это работает независимо от записи схематики и учёта строительных ресурсов. Автоматического чтения закрытых контейнеров нет. Выгрузка чанка не обнуляет наблюдение; устаревшие/неподдерживаемые данные не принимаются за пустой инвентарь. При известных изменениях блока наблюдение сбрасывается.
+
+Временные данные сохраняются в config/litematicainventories/placement-inventories, отдельно для мира, измерения и UUID размещения. Перезапуск игры и временное выключение размещения их сохраняют. Удаление размещения схематики удаляет связанные наблюдения. После повторного добавления размещения контейнеры нужно осмотреть заново. База ресурсов и исходная схематика этим действием не удаляются.

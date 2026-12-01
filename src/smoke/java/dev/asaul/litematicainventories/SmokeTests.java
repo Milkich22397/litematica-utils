@@ -28,13 +28,140 @@ import java.util.*;
 public final class SmokeTests implements ClientModInitializer {
  private static int checks;
  private static boolean ran,worldStarted;
+ private static java.util.concurrent.CompletableFuture<fi.dy.masa.litematica.schematic.SchematicMetadata> previewJob;
+ private static Path previewFixture;
+ private static long previewDeadline;
+ private static int previewStage;
+ private static fi.dy.masa.litematica.schematic.SchematicMetadata firstPreview;
+ private static final SchematicCardPreloader previewPreloader=new SchematicCardPreloader();
  private static final List<String> log=new ArrayList<>();
  private static void check(boolean b,String message){checks++;if(!b)throw new AssertionError(message);}
  @Override public void onInitializeClient(){ClientTickEvents.END_CLIENT_TICK.register(c->{
   if(!worldStarted&&c.gui.screen() instanceof TitleScreen){worldStarted=true;c.createWorldOpenFlows().createFreshLevel("storage-preview-smoke-"+System.currentTimeMillis(),new net.minecraft.world.level.LevelSettings("Storage Preview integration",net.minecraft.world.level.GameType.SURVIVAL,new net.minecraft.world.level.LevelSettings.DifficultySettings(net.minecraft.world.Difficulty.PEACEFUL,false,false),false,net.minecraft.world.level.WorldDataConfiguration.DEFAULT),new net.minecraft.world.level.levelgen.WorldOptions(12831L,false,false),net.minecraft.world.level.levelgen.presets.WorldPresets::createTestWorldDimensions,new TitleScreen());}
-  if(!ran&&c.level!=null&&c.player!=null&&c.level.getGameTime()>40){ran=true;try{run();InventoryVerifierChecks.run(c,log);TrackedResourceChecks.run(c,log);OptimizationChecks.run(c,log);StorageFeatureChecks.run(c,log);log.add("SMOKE PASS: "+checks+" assertions");LiveMenuChecks.start(c,log);}catch(Throwable e){finish(c,e);}}
+  if(!ran&&c.level!=null&&c.player!=null&&c.level.getGameTime()>40){
+   try {
+    if (!checkAsyncPreview()) return;
+    ran=true;run();InventoryVerifierChecks.run(c,log);PlacementPreviewChecks.run(c,log);TrackedResourceChecks.run(c,log);OptimizationChecks.run(c,log);StorageFeatureChecks.run(c,log);log.add("SMOKE PASS: "+checks+" assertions");LiveMenuChecks.start(c,log);
+   } catch(Throwable e){ran=true;finish(c,e);}
+  }
   else if(ran&&LiveMenuChecks.started){try{if(LiveMenuChecks.tick(c))finish(c,null);}catch(Throwable e){finish(c,e);}}
  });}
+ private static boolean checkAsyncPreview() throws Exception {
+  if (previewFixture==null) {
+   var area=new AreaSelection();
+   area.setExplicitOrigin(BlockPos.ZERO);
+   area.addSubRegionBox(new Box(BlockPos.ZERO,BlockPos.ZERO,"async"),false);
+   var fixture=LitematicaSchematic.createEmptySchematic(area,"async");
+   fixture.getMetadata().setTotalVolume(1);
+   fixture.getSubRegionContainer("async").set(0,0,0,Blocks.SHULKER_BOX.defaultBlockState());
+   var directory=Files.createTempDirectory(Path.of(".").toAbsolutePath(),"async-preview-");
+   previewFixture=directory.resolve("smoke.litematic");
+   var olderData=DataConverterNbt.toVanillaCompound(fixture.writeToData());
+   olderData.putInt("MinecraftDataVersion",4440);
+   NbtIo.writeCompressed(olderData,previewFixture);
+   previewDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+  }
+  if (previewJob==null) {
+   previewPreloader.warm(previewFixture.getParent(),null);
+   var field=SchematicCardPreloader.class.getDeclaredField("loading");
+   field.setAccessible(true);
+   @SuppressWarnings("unchecked")
+   var warmJob=(java.util.concurrent.CompletableFuture<SchematicMetadata>)field.get(previewPreloader);
+   check(warmJob!=null || System.nanoTime()<previewDeadline,"background discovery finds the schematic without opening a browser");
+   if (warmJob==null) return false;
+   previewJob=warmJob;
+   check(SchematicCardPreview.request(previewFixture)==warmJob || warmJob.isDone(),"the browser shares the in-flight thumbnail");
+  }
+  if (!previewJob.isDone() && System.nanoTime()<previewDeadline) return false;
+  boolean finished=true;
+  try {
+   var metadata=previewJob.getNow(null);
+   check(metadata!=null&&Arrays.stream(metadata.getPreviewImagePixelData()).anyMatch(pixel->pixel!=0),
+       "thumbnail worker renders a single shulker box saved with an older Minecraft data version");
+   if (previewStage==0) {
+    firstPreview=metadata;
+    var orbit=SchematicCardPreview.requestOrbit(previewFixture,1,128);
+    Minecraft.getInstance().managedBlock(orbit.completeOnTimeout(null,15,java.util.concurrent.TimeUnit.SECONDS)::isDone);
+    check(orbit.getNow(null)!=null && Arrays.stream(orbit.getNow(null).pixels()).anyMatch(pixel->pixel!=0),
+        "side panel renders a single shulker box");
+    if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) {
+     try (var entries=Files.list(StorageSettings.DIRECTORY.resolve("preview-cache"))) {
+      check(entries.anyMatch(path->path.getFileName().toString().endsWith(".bin")),"generated thumbnail is saved with built-in packs");
+     }
+    }
+   } else if (previewStage==1) {
+    check(metadata==firstPreview,"reopening reuses the generated thumbnail");
+    var modified=Files.getLastModifiedTime(previewFixture);
+    Files.setLastModifiedTime(previewFixture,java.nio.file.attribute.FileTime.fromMillis(modified.toMillis()+10000));
+   } else {
+    check(metadata!=firstPreview,"modified file invalidates thumbnail cache");
+    log.add("ASYNC PREVIEW PASS: reads older schematics before opening a browser, shares jobs, reuses cached pixels and refreshes changed files");
+    return true;
+   }
+   previewJob=SchematicCardPreview.request(previewFixture);
+   check(previewJob!=null,"thumbnail worker accepted cache verification");
+   previewDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+   previewStage++;
+   finished=false;
+   return false;
+  } finally {
+   if(finished) {
+    Files.deleteIfExists(previewFixture);
+    Files.deleteIfExists(previewFixture.getParent());
+   }
+  }
+ }
+ static void checkFullPreviewFrame(Minecraft client,ExpandedSchematicScreen preview,
+                                           net.minecraft.client.gui.GuiGraphicsExtractor graphics) throws Exception {
+  preview.extractRenderState(graphics,0,0,0);
+  if (GpuSchematicPreview.supported()) {
+   var field=ExpandedSchematicScreen.class.getDeclaredField("gpu");field.setAccessible(true);
+   var gpu=(GpuSchematicPreview)field.get(preview);
+   if (!gpu.hasRendered()) {
+    var building=GpuSchematicPreview.class.getDeclaredField("building");building.setAccessible(true);
+    var mesh=(java.util.concurrent.CompletableFuture<?>)building.get(gpu);
+    check(mesh!=null,"fullscreen preview schedules GPU geometry");
+    client.managedBlock(mesh.completeOnTimeout(null,15,java.util.concurrent.TimeUnit.SECONDS)::isDone);
+    preview.extractRenderState(graphics,0,0,0);
+   }
+   check(gpu.hasRendered(),"fullscreen preview renders on GPU");
+   var fieldTarget=GpuSchematicPreview.class.getDeclaredField("target");fieldTarget.setAccessible(true);
+   var target=(com.mojang.blaze3d.pipeline.RenderTarget)fieldTarget.get(gpu);
+   var visible=new java.util.concurrent.CompletableFuture<Boolean>();
+   net.minecraft.client.Screenshot.takeScreenshot(target,image->{
+    try (image) {
+     int background=image.getPixel(0,0), different=0;
+     for (int y=0;y<image.getHeight();y+=4) for (int x=0;x<image.getWidth();x+=4) {
+      if (image.getPixel(x,y)!=background) different++;
+     }
+     visible.complete(different>20);
+    } catch (RuntimeException failure) { visible.completeExceptionally(failure); }
+   });
+   var renderSystem=com.mojang.blaze3d.systems.RenderSystem.class;
+   var device=renderSystem.getMethod("getDevice").invoke(null);
+   var encoder=Class.forName("com.mojang.renderpearl.api.device.GpuDevice").getMethod("createCommandEncoder").invoke(device);
+   Class.forName("com.mojang.renderpearl.api.commands.CommandEncoder").getMethod("submit").invoke(encoder);
+   long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+   client.managedBlock(()->{
+    com.mojang.blaze3d.systems.RenderSystem.executePendingTasks();
+    return visible.isDone()||System.nanoTime()>=deadline;
+   });
+   check(visible.isDone(),"GPU framebuffer readback completes");
+   check(Boolean.TRUE.equals(visible.getNow(false)),"GPU framebuffer contains visible geometry");
+  } else {
+   var frameField=ExpandedSchematicScreen.class.getDeclaredField("frame");frameField.setAccessible(true);
+   var frame=(java.util.concurrent.CompletableFuture<?>)frameField.get(preview);
+   if (frame!=null) {
+    client.managedBlock(frame.completeOnTimeout(null,15,java.util.concurrent.TimeUnit.SECONDS)::isDone);
+    check(frame.getNow(null) instanceof int[] pixels && Arrays.stream(pixels).anyMatch(pixel->pixel!=0),
+        "fullscreen software preview produces geometry");
+    preview.extractRenderState(graphics,0,0,0);
+   }
+   var texture=ExpandedSchematicScreen.class.getDeclaredField("texture");texture.setAccessible(true);
+   check(texture.get(preview)!=null,"fullscreen software preview uploads texture");
+  }
+ }
+
  private static void checkRawMaterials(Minecraft client) throws Exception {
   var book=client.player.getRecipeBook();
   var repeaterId=new RecipeDisplayId(1_000_000);
@@ -50,7 +177,9 @@ public final class SmokeTests implements ClientModInitializer {
   book.rebuildCollections();
   try {
    var list=new fi.dy.masa.litematica.materials.MaterialListCustom("raw fixture",Map.of(),Path.of("raw-fixture.json"));
-   list.setMaterialListEntries(List.of(new fi.dy.masa.litematica.materials.MaterialListEntry(new ItemStack(Items.REPEATER),4,4,0,0)));
+   var ignored=new fi.dy.masa.litematica.materials.MaterialListEntry(new ItemStack(Items.REDSTONE),64,64,0,0);
+   list.setMaterialListEntries(List.of(new fi.dy.masa.litematica.materials.MaterialListEntry(new ItemStack(Items.REPEATER),4,4,0,0),ignored));
+   list.ignoreEntry(ignored);
    var screen=new RawMaterialsScreen(null,list);
    client.setScreenAndShow(screen);
    var totalsField=RawMaterialsScreen.class.getDeclaredField("totals");
@@ -92,6 +221,7 @@ public final class SmokeTests implements ClientModInitializer {
        "drag pans without toggling the branch");
    check(((RawMaterialsScreen.Part)totals.get(dustKey)).count()==12,"pan preserves recipe totals");
    log.add("RAW MATERIALS PASS: table render, recipe graph, fold/expand totals, pan and zoom");
+   checkRecipeGraphCrossings(client.font);
   } finally {
    book.remove(repeaterId);
    book.remove(torchId);
@@ -99,6 +229,72 @@ public final class SmokeTests implements ClientModInitializer {
    client.setScreenAndShow(null);
   }
  }
+ private static void checkRecipeGraphCrossings(net.minecraft.client.gui.Font font) throws Exception {
+  var a=new RawMaterialsScreen.Part(new ItemStack(Items.REDSTONE),1);
+  var b=new RawMaterialsScreen.Part(new ItemStack(Items.STICK),1);
+  var c=new RawMaterialsScreen.Part(new ItemStack(Items.IRON_INGOT),1);
+  var first=new RawMaterialsScreen.Node(new RawMaterialsScreen.Part(new ItemStack(Items.REPEATER),1),
+      List.of(new RawMaterialsScreen.Node(a,List.of()),new RawMaterialsScreen.Node(b,List.of())));
+  var second=new RawMaterialsScreen.Node(new RawMaterialsScreen.Part(new ItemStack(Items.COMPARATOR),1),
+      List.of(new RawMaterialsScreen.Node(c,List.of()),new RawMaterialsScreen.Node(a,List.of())));
+  var graph=new RecipeGraph();
+  graph.rebuild(List.of(first,second),Set.of(),Map.of(
+      new InventoryComparator.Key(a.item()),a.plus(a),
+      new InventoryComparator.Key(b.item()),b,
+      new InventoryComparator.Key(c.item()),c),Map.of(),false,400,240,font);
+  var links=RecipeGraph.class.getDeclaredField("links");
+  links.setAccessible(true);
+  var visibleLinks=(List<?>)links.get(graph);
+  var crossings=RecipeGraph.class.getDeclaredMethod("countCrossings",List.class);
+  crossings.setAccessible(true);
+  check(visibleLinks.size()==4&&(int)crossings.invoke(graph,visibleLinks)==0,
+      "recipe graph reorders the shared ingredient to remove a crossing");
+  log.add("RECIPE LAYOUT PASS: shared ingredient and four links without crossings");
+ }
+ private static void checkBreadcrumbs(Minecraft client,fi.dy.masa.litematica.gui.widgets.WidgetSchematicBrowser browser) throws Exception {
+  browser.switchToRootDirectory();
+  var root=browser.getCurrentDirectory().toAbsolutePath().normalize();
+  check(root.startsWith(Path.of(".").toAbsolutePath().normalize()),"breadcrumb fixture stays in the test client");
+  var parent=Files.createTempDirectory(root,"path-");
+  var child=Files.createDirectory(parent.resolve("child"));
+  var navigation=fi.dy.masa.malilib.gui.widgets.WidgetFileBrowserBase.class.getDeclaredField("directoryNavigationWidget");
+  navigation.setAccessible(true);
+  var opener=fi.dy.masa.malilib.gui.widgets.WidgetDirectoryNavigation.class.getDeclaredField("iconOpenDir");
+  opener.setAccessible(true);
+  try {
+   browser.switchToDirectory(child);
+   for (var target : List.of(parent,root)) {
+    var widget=(fi.dy.masa.malilib.gui.widgets.WidgetDirectoryNavigation)navigation.get(browser);
+    var icon=(fi.dy.masa.malilib.gui.widgets.WidgetIcon)opener.get(widget);
+    int x=icon.getX()+icon.getWidth()+25;
+    if (target.equals(parent)) x+=client.font.width(root.getFileName()+" / ");
+    int y=widget.getY()+5;
+    var graphics=new fi.dy.masa.malilib.render.GuiContext(client,
+            new net.minecraft.client.renderer.state.gui.GuiRenderState(),x,y);
+    widget.render(graphics,x,y,false);
+    widget.onMouseClicked(rawClick(x,y,com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT),false);
+    check(browser.getCurrentDirectory().equals(target),"clicking a folder name navigates to it");
+   }
+  } finally {
+   browser.switchToRootDirectory();
+   Files.deleteIfExists(child);
+   Files.deleteIfExists(parent);
+  }
+ }
+
+ private static void clickSchematicView(fi.dy.masa.litematica.gui.widgets.WidgetSchematicBrowser browser) throws Exception {
+  var field=fi.dy.masa.malilib.gui.widgets.WidgetFileBrowserBase.class.getDeclaredField("directoryNavigationWidget");
+  field.setAccessible(true);
+  var navigation=(fi.dy.masa.malilib.gui.widgets.WidgetDirectoryNavigation)field.get(browser);
+  var opener=fi.dy.masa.malilib.gui.widgets.WidgetDirectoryNavigation.class.getDeclaredField("iconOpenDir");
+  opener.setAccessible(true);
+  var icon=(fi.dy.masa.malilib.gui.widgets.WidgetIcon)opener.get(navigation);
+  boolean style=StorageSettings.INSTANCE.tileInterface;
+  check(browser.onMouseClicked(rawClick(icon.getX()+icon.getWidth()+8,navigation.getY()+5,
+          com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT),false),"browser handles the view toggle");
+  check(StorageSettings.INSTANCE.tileInterface==style,"view toggle keeps the current interface style");
+ }
+
  private static net.minecraft.client.input.MouseButtonEvent rawClick(int x,int y,int button) {
   return new net.minecraft.client.input.MouseButtonEvent(x,y,new net.minecraft.client.input.MouseButtonInfo(button,0));
  }
@@ -106,20 +302,104 @@ public final class SmokeTests implements ClientModInitializer {
   LiveMenuChecks.started=false;if(error!=null){error.printStackTrace();log.add("SMOKE FAIL: "+error);}
   try{Files.write(Path.of("smoke-result.txt"),log);}catch(Exception e){throw new RuntimeException(e);}c.stop();
  }
+ private static void checkCornerButtons(fi.dy.masa.litematica.gui.GuiMainMenu menu, boolean classic) throws Exception {
+  var buttons=((dev.asaul.litematicainventories.mixin.GuiBaseButtonsAccess)menu).storage$buttons();
+  for(int y : new int[]{5,menu.getScreenHeight()-26}) {
+   var button=buttons.stream().filter(b->b.getY()==y).findFirst().orElseThrow();
+   checkTileButton(button,!classic);
+  }
+ }
+ static void checkTileButton(fi.dy.masa.malilib.gui.button.ButtonBase button,boolean tiles) throws Exception {
+  var visible=fi.dy.masa.malilib.gui.button.ButtonBase.class.getDeclaredField("visible");
+  visible.setAccessible(true);
+  if (!visible.getBoolean(button)) return;
+  var state=new net.minecraft.client.renderer.state.gui.GuiRenderState();
+  var graphics=new fi.dy.masa.malilib.render.GuiContext(Minecraft.getInstance(),state,0,0);
+  button.render(graphics,-1,-1,false);
+  var flat=new java.util.concurrent.atomic.AtomicBoolean();
+  int background=InterfaceTheme.buttonBackground(false), disabled=InterfaceTheme.tone(0xA0131313);
+  state.forEachElement(element -> {
+   if (element instanceof net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState r
+       && Math.min(r.x0(),r.x1())==button.getX() && Math.min(r.y0(),r.y1())==button.getY()
+       && (r.col1()==background || r.col1()==disabled)) flat.set(true);
+  },net.minecraft.client.renderer.state.gui.GuiRenderState.TraverseRange.ALL);
+  check(flat.get()==tiles,"MaLiLib button follows the selected style: "+button.getClass().getSimpleName());
+ }
+ private static void checkLitematicaButtonThemes(Minecraft client) throws Exception {
+  var region=new AreaSelection();
+  region.setName("theme");
+  region.addSubRegionBox(new Box(BlockPos.ZERO,BlockPos.ZERO,"theme"),false);
+  region.setSelectedSubRegionBox("theme");
+  for (var screen : List.of(new fi.dy.masa.litematica.gui.GuiSchematicPlacementsList(),
+          new fi.dy.masa.litematica.gui.GuiSchematicLoadedList(),new fi.dy.masa.litematica.gui.GuiConfigs(),
+          new fi.dy.masa.litematica.gui.GuiAreaSelectionEditorSimple(region),new fi.dy.masa.litematica.gui.GuiAreaSelectionManager(),
+          new fi.dy.masa.litematica.gui.GuiSchematicManager(),new fi.dy.masa.litematica.gui.GuiSchematicLoad())) {
+   client.setScreenAndShow(screen);
+   var buttons=((dev.asaul.litematicainventories.mixin.GuiBaseButtonsAccess)screen).storage$buttons();
+   check(!buttons.isEmpty(),"screen exposes native controls: "+screen.getClass().getSimpleName());
+   for (boolean tiles : new boolean[]{false,true}) {
+    StorageSettings.INSTANCE.tileInterface=tiles;
+    var graphics=new fi.dy.masa.malilib.render.GuiContext(client,
+            new net.minecraft.client.renderer.state.gui.GuiRenderState(),0,0).getGuiGraphics();
+    screen.extractRenderState(graphics,0,0,0);
+    for (var button : buttons) {
+     if (button instanceof fi.dy.masa.malilib.gui.button.ButtonGeneric) checkTileButton(button,tiles);
+    }
+   }
+  }
+  client.setScreenAndShow(null);
+  check(!InterfaceTheme.usesTileButtons(),"Litematica theme stays scoped to its screens");
+  log.add("LITEMATICA BUTTON THEME PASS: placement lists, loaded files, settings, region editors and schematic browsers");
+ }
+ private static void checkDashboardShortcut(Minecraft client,fi.dy.masa.litematica.gui.GuiMainMenu menu,boolean done) throws Exception {
+  var buttons=((dev.asaul.litematicainventories.mixin.GuiBaseButtonsAccess)menu).storage$buttons();
+  var shortcuts=buttons.stream().filter(button->((dev.asaul.litematicainventories.mixin.ButtonLabelAccess)button)
+      .storages$label().equals("Litematica Utils")).toList();
+  check(shortcuts.size()==1,"main menu has one Litematica Utils button");
+  var shortcut=shortcuts.getFirst();
+  var icon=fi.dy.masa.malilib.gui.button.ButtonGeneric.class.getDeclaredField("icon");
+  icon.setAccessible(true);
+  check(icon.get(shortcut)==DashboardMenuIcon.INSTANCE,"dashboard shortcut uses the transparent logo");
+  var graphics=new fi.dy.masa.malilib.render.GuiContext(client,new net.minecraft.client.renderer.state.gui.GuiRenderState(),0,0);
+  shortcut.render(graphics,shortcut.getX()+2,shortcut.getY()+2,false);
+  int left=com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
+  menu.onMouseClicked(rawClick(shortcut.getX()+2,shortcut.getY()+2,left),false);
+  check(client.gui.screen() instanceof SettingsScreen,"Litematica Utils button opens the storage dashboard");
+  var dashboard=(SettingsScreen)client.gui.screen();
+  if(done) {
+   String label=Component.translatable("litematicainventories.done").getString();
+   var control=((dev.asaul.litematicainventories.mixin.GuiBaseButtonsAccess)(Object)dashboard).storage$buttons().stream()
+       .filter(b->((dev.asaul.litematicainventories.mixin.ButtonLabelAccess)b).storages$label().equals(label)).findFirst().orElseThrow();
+   dashboard.onMouseClicked(rawClick(control.getX()+2,control.getY()+2,left),false);
+  } else dashboard.onClose();
+  check(client.gui.screen()==menu,"closing the dashboard returns to the original main menu");
+ }
   private static void run() throws Exception {
   StorageUiChecks.checkInterfaceTheme(Minecraft.getInstance(),log);
   var client=Minecraft.getInstance();
   boolean oldLayout=StorageSettings.INSTANCE.tileInterface;
+  var oldSchematicTiles=StorageSettings.INSTANCE.schematicTiles;
   try {
    var menu=new fi.dy.masa.litematica.gui.GuiMainMenu();
    var buttons=(dev.asaul.litematicainventories.mixin.GuiBaseButtonsAccess)menu;
    StorageSettings.INSTANCE.tileInterface=false;
    client.setScreenAndShow(menu);
+   checkCornerButtons(menu,true);
+   checkDashboardShortcut(client,menu,true);
    int count=buttons.storage$buttons().size();
    StorageSettings.INSTANCE.tileInterface=true;
    menu.initGui();
    check(buttons.storage$buttons().size()==count,"tile layout retains all native menu actions");
    check(buttons.storage$buttons().stream().anyMatch(b->b.getHeight()>20),"tile layout enlarges navigation controls");
+   checkCornerButtons(menu,false);
+   checkDashboardShortcut(client,menu,false);
+   checkLitematicaButtonThemes(client);
+   client.setScreenAndShow(menu);
+   StorageSettings.INSTANCE.tileInterface=false;
+   menu.initGui();
+   checkCornerButtons(menu,true);
+   StorageSettings.INSTANCE.tileInterface=true;
+   menu.initGui();
    var temporary = Files.createTempDirectory(Path.of(".").toAbsolutePath(), "grid-smoke-");
    try {
     Files.createDirectory(temporary.resolve("Folder"));
@@ -144,16 +424,50 @@ public final class SmokeTests implements ClientModInitializer {
     var large = LitematicaSchematic.createEmptySchematic(largeArea,"large");
     int largeVolume = 132*35*163;
     large.getMetadata().setTotalVolume(largeVolume);
+    large.getMetadata().setTotalBlocks(largeVolume);
+    var sparse = LitematicaSchematic.createEmptySchematic(largeArea,"sparse");
+    sparse.getMetadata().setTotalVolume(largeVolume);
+    sparse.getMetadata().setTotalBlocks(1);
+    sparse.getSubRegionContainer("large").set(0,0,0,Blocks.STONE.defaultBlockState());
     var largeBlocks=large.getSubRegionContainer("large");
     for(int x=0;x<132;x++) for(int y=0;y<35;y++) for(int z=0;z<163;z++)
         largeBlocks.set(x,y,z,Blocks.STONE_BRICKS.defaultBlockState());
     var largeFolder = temporary.resolve("Folder");
+    check(sparse.writeToFile(largeFolder,"Sparse",true),"write a sparse schematic with a large bounding volume");
+    large.getMetadata().setPreviewImagePixelData(pixels);
     check(large.writeToFile(largeFolder,"Large",true),"write schematic above old thumbnail volume limit");
-    var largeThumbnail = SchematicCardPreview.generate(largeFolder.resolve("Large.litematic"),largeVolume);
-    check(largeThumbnail!=null && largeThumbnail.length==192*192 && Arrays.stream(largeThumbnail).anyMatch(pixel->pixel!=0),
-        "large schematic receives a detailed card thumbnail");
+    var largePath=largeFolder.resolve("Large.litematic");
+    var limitedCard=SchematicCardPreview.request(largePath);
+    var smallCard=SchematicCardPreview.request(temporary.resolve("Second.litematic"));
+    var sparseCard=SchematicCardPreview.request(largeFolder.resolve("Sparse.litematic"));
+    var largeOrbit=SchematicCardPreview.requestOrbit(largePath,largeVolume,192);
+    check(limitedCard!=null&&smallCard!=null,"card loader accepts multiple visible schematics");
+    var ready=java.util.concurrent.CompletableFuture.allOf(limitedCard,smallCard,sparseCard,largeOrbit);
+    client.managedBlock(ready.completeOnTimeout(null,20,java.util.concurrent.TimeUnit.SECONDS)::isDone);
+    var oversized=limitedCard.getNow(null);
+    check(oversized!=null&&SchematicCardPreview.tooLarge(oversized)&&oversized.getPreviewImagePixelData()==null,
+        "an oversized card receives the size warning even with a saved preview");
+    check(smallCard.getNow(null)!=null,"small card still generates while large preview is prepared");
+    var sparseThumbnail=sparseCard.getNow(null);
+    check(sparseThumbnail!=null && sparseThumbnail.getPreviewImagePixelData()!=null,
+        "a sparse schematic still gets a thumbnail above the old bounding-volume cap");
+    check(largeOrbit.getNow(null)!=null&&Arrays.stream(largeOrbit.getNow(null).pixels()).anyMatch(pixel->pixel!=0),
+        "side preview still renders a schematic above the card volume cap");
     var thumbnail = SchematicCardPreview.generate(temporary.resolve("Second.litematic"),1);
     check(thumbnail != null && Arrays.stream(thumbnail).anyMatch(pixel -> pixel != 0),"generate preview from stored blocks without embedded image");
+    var cacheKey=java.util.UUID.randomUUID();
+    var writeThumbnail=SchematicCardPreview.class.getDeclaredMethod("writeThumbnail",java.util.UUID.class,int[].class);
+    var readThumbnail=SchematicCardPreview.class.getDeclaredMethod("readThumbnail",java.util.UUID.class);
+    var thumbnailPath=SchematicCardPreview.class.getDeclaredMethod("thumbnailPath",java.util.UUID.class);
+    writeThumbnail.setAccessible(true); readThumbnail.setAccessible(true); thumbnailPath.setAccessible(true);
+    try {
+     writeThumbnail.invoke(null,cacheKey,thumbnail);
+     check(Arrays.equals(thumbnail,(int[])readThumbnail.invoke(null,cacheKey)),"thumbnail survives round trip through disk cache");
+     var sameSlot=new java.util.UUID(cacheKey.getMostSignificantBits()^512L,cacheKey.getLeastSignificantBits());
+     check(readThumbnail.invoke(null,sameSlot)==null,"disk slot rejects a different thumbnail key");
+    } finally {
+     Files.deleteIfExists((Path)thumbnailPath.invoke(null,cacheKey));
+    }
     var orbit=OrbitSchematicModel.load(temporary.resolve("Second.litematic"),1);
     check(orbit!=null,"load orbit geometry from schematic without embedded image");
     var firstFrame=orbit.render(128,0.55,0.42,1);
@@ -166,10 +480,12 @@ public final class SmokeTests implements ClientModInitializer {
     getList.setAccessible(true);
     var getRows = fi.dy.masa.malilib.gui.widgets.WidgetListBase.class.getDeclaredField("listWidgets");
     getRows.setAccessible(true);
+    StorageSettings.INSTANCE.schematicTiles=false;
     for (var browserScreen : List.of(new fi.dy.masa.litematica.gui.GuiSchematicLoad(),
                                     new fi.dy.masa.litematica.gui.GuiSchematicManager())) {
      client.setScreenAndShow(browserScreen);
      var browser = (fi.dy.masa.litematica.gui.widgets.WidgetSchematicBrowser)getList.invoke(browserScreen);
+     if (browser.getClass()==fi.dy.masa.litematica.gui.widgets.WidgetSchematicBrowser.class) checkBreadcrumbs(client,browser);
      browser.switchToDirectory(temporary);
      var rows = (List<?>)getRows.get(browser);
      if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) {
@@ -204,6 +520,17 @@ public final class SmokeTests implements ClientModInitializer {
       client.setScreenAndShow(null);
       continue;
      }
+     boolean classic=browserScreen instanceof fi.dy.masa.litematica.gui.GuiSchematicLoad;
+     StorageSettings.INSTANCE.tileInterface=!classic;
+     var first=(fi.dy.masa.malilib.gui.widgets.WidgetDirectoryEntry)rows.getFirst();
+     check((first.getWidth()==first.getHeight())!=classic,"both browsers share the previous view independently of style");
+     if (!classic) clickSchematicView(browser);
+     first=(fi.dy.masa.malilib.gui.widgets.WidgetDirectoryEntry)rows.getFirst();
+     check(first.getWidth()>first.getHeight(),"list view displays native rows");
+     var directory=browser.getCurrentDirectory();
+     clickSchematicView(browser);
+     check(browser.getCurrentDirectory().equals(directory),"view toggle preserves the directory");
+     StorageSettings.INSTANCE.tileInterface=true;
      check(rows.size() >= 2 && rows.stream().allMatch(row -> row instanceof DirectoryCard), "schematic grid rows="+rows.size()+" entries="+browser.getCurrentEntries()+" screen="+browserScreen.getScreenWidth()+"×"+browserScreen.getScreenHeight());
      var file = (fi.dy.masa.malilib.gui.widgets.WidgetDirectoryEntry)rows.get(1);
      check(file.getWidth()==file.getHeight() && file.getHeight()>30,"schematic cards are square");
@@ -215,6 +542,24 @@ public final class SmokeTests implements ClientModInitializer {
          new net.minecraft.client.renderer.state.gui.GuiRenderState(),0,0);
      browser.drawContents(graphics,0,0,0);
      var browserClass = browser.getClass();
+     var metadataLines=browserClass.getDeclaredField("storages$infoLines"); metadataLines.setAccessible(true);
+     var previewY=browserClass.getDeclaredField("storages$y"); previewY.setAccessible(true);
+     var beforeLines=(List<?>)metadataLines.get(browser);
+     int beforeY=previewY.getInt(browser);
+     check(beforeLines.size()>=7 && beforeY>0,"metadata and preview slot render before the 3D model");
+     var pendingField=browserClass.getDeclaredField("storages$pending"); pendingField.setAccessible(true);
+     var pending=(java.util.concurrent.CompletableFuture<?>)pendingField.get(browser);
+     check(pending!=null,"selection schedules background preview");
+     var timeout=pending.completeOnTimeout(null,15,java.util.concurrent.TimeUnit.SECONDS);
+     client.managedBlock(timeout::isDone);
+     check(pending.getNow(null)!=null,"background preview completes");
+     var cached=SchematicCardPreview.requestOrbit(file.getDirectoryEntry().getFullPath(),1,512)
+         .completeOnTimeout(null,15,java.util.concurrent.TimeUnit.SECONDS);
+     client.managedBlock(cached::isDone);
+     check(cached.getNow(null)==pending.getNow(null),"repeat selection reuses baked preview and first frame");
+     browser.drawContents(graphics,0,0,0);
+     check(metadataLines.get(browser)==beforeLines && previewY.getInt(browser)==beforeY,
+         "the same metadata and layout survive preview loading");
      var xpos=browserClass.getDeclaredField("storages$x"); xpos.setAccessible(true);
      var ypos=browserClass.getDeclaredField("storages$y"); ypos.setAccessible(true);
      var yaw=browserClass.getDeclaredField("storages$yaw"); yaw.setAccessible(true);
@@ -235,6 +580,60 @@ public final class SmokeTests implements ClientModInitializer {
      check(yaw.getDouble(browser)<yawBefore,"drag right rotates the model to the right");
      check(browserScreen.onMouseReleased(orbitClick),"side panel consumes mouse release");
      check(browserScreen.onMouseScrolled(px,py,0,1) && scale.getDouble(browser)>zoomBefore,"wheel zooms native orbit");
+     int left=com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
+     var size=browserClass.getDeclaredField("storages$size"); size.setAccessible(true);
+     int buttonX=xpos.getInt(browser)+size.getInt(browser)-12, buttonY=ypos.getInt(browser)+10;
+     check(browserScreen.onMouseClicked(rawClick(buttonX,buttonY,left),false),"expand control opens fullscreen preview");
+     check(ClientScreenAccess.get(client) instanceof ExpandedSchematicScreen,"fullscreen screen opens from browser");
+     var expanded=(ExpandedSchematicScreen)ClientScreenAccess.get(client);
+     var extractor=graphics.getGuiGraphics();
+     checkFullPreviewFrame(client,expanded,extractor);
+     var gpuField=ExpandedSchematicScreen.class.getDeclaredField("gpu");gpuField.setAccessible(true);
+     var previewGpu=(GpuSchematicPreview)gpuField.get(expanded);
+     var vertexBuffer=GpuSchematicPreview.supported()?GpuSchematicPreview.class.getDeclaredField("solid"):null;
+     if (vertexBuffer!=null) vertexBuffer.setAccessible(true);
+     var uploaded=vertexBuffer==null?null:vertexBuffer.get(previewGpu);
+     check(expanded.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
+         .allMatch(PreviewButton.class::isInstance),"all fullscreen buttons use the flat theme");
+     var modeField=ExpandedSchematicScreen.class.getDeclaredField("modeButton"); modeField.setAccessible(true);
+     var mode=(net.minecraft.client.gui.components.Button)modeField.get(expanded);
+     check(expanded.mouseClicked(rawClick(mode.getX()+4,mode.getY()+4,left),false),"mode button enables flight");
+     var eyeField=ExpandedSchematicScreen.class.getDeclaredField("eye"); eyeField.setAccessible(true);
+     var before=(net.minecraft.world.phys.Vec3)eyeField.get(expanded);
+     var playerPosition=client.player.position();
+     expanded.mouseScrolled(0,0,0,1);
+     check(before.equals(eyeField.get(expanded)),"scroll queues camera travel without a position jump");
+     expanded.advanceFlight(1d/120);
+     double firstTravel=before.distanceTo((net.minecraft.world.phys.Vec3)eyeField.get(expanded));
+     check(firstTravel>0 && firstTravel<3,"scroll advances the camera by a fraction on the first frame");
+     for(int i=0;i<20;i++) expanded.advanceFlight(0.05);
+     var closer=(net.minecraft.world.phys.Vec3)eyeField.get(expanded);
+     check(Math.abs(closer.distanceTo(before)-3)<0.000001,"wheel moves the flight camera three blocks");
+     expanded.mouseScrolled(0,0,0,-1);
+     for(int i=0;i<20;i++) expanded.advanceFlight(0.05);
+     check(before.distanceTo((net.minecraft.world.phys.Vec3)eyeField.get(expanded))<0.000001,"reverse wheel moves camera back");
+     var flightYaw=ExpandedSchematicScreen.class.getDeclaredField("flightYaw"); flightYaw.setAccessible(true);
+     double beforeLook=flightYaw.getDouble(expanded);
+     var window=client.getWindow();
+     client.mouseHandler.onMove(window.handle(),100,100,0,0);
+     client.mouseHandler.onMove(window.handle(),120,100,20,0);
+     check(flightYaw.getDouble(expanded)==beforeLook,"mouse input does not snap the rendered view");
+     expanded.advanceFlight(1d/120);
+     check(flightYaw.getDouble(expanded)<beforeLook,"mouse movement rotates the flight camera between ticks");
+     var key=new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_W,0,0);
+     expanded.keyPressed(key);
+     for(int i=0;i<12;i++) expanded.advanceFlight(1d/120);
+     expanded.keyReleased(key);
+     check(before.distanceTo((net.minecraft.world.phys.Vec3)eyeField.get(expanded))>0.7,"W moves the preview camera at increased flight speed");
+     check(client.player.position().equals(playerPosition),"free flight leaves the real player in place");
+     checkFullPreviewFrame(client,expanded,extractor);
+     if (vertexBuffer!=null) check(uploaded!=null && uploaded==vertexBuffer.get(previewGpu),
+         "flight reuses the same GPU vertex buffer as orbit");
+     var esc=new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE,0,0);
+     expanded.keyPressed(esc);
+     check(ClientScreenAccess.get(client)==expanded,"first Escape returns to orbit");
+     expanded.keyPressed(esc);
+     check(ClientScreenAccess.get(client)==browserScreen,"closing fullscreen preview returns to its browser");
      client.setScreenAndShow(null);
      check(texture.get(browser)==null,"closing browser releases orbit texture");
      browser.switchToRootDirectory();
@@ -244,6 +643,7 @@ public final class SmokeTests implements ClientModInitializer {
     Files.deleteIfExists(temporary.resolve("First.litematic"));
     Files.deleteIfExists(temporary.resolve("Second.litematic"));
     Files.deleteIfExists(temporary.resolve("Folder/Large.litematic"));
+    Files.deleteIfExists(temporary.resolve("Folder/Sparse.litematic"));
     Files.deleteIfExists(temporary.resolve("Folder"));
     Files.deleteIfExists(temporary);
    }
@@ -252,23 +652,44 @@ public final class SmokeTests implements ClientModInitializer {
    menu.initGui();
    check(buttons.storage$buttons().stream().noneMatch(b->b.getHeight()>20),"classic layout restores original button sizes");
    if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) log.add("SCHEMATICPREVIEW PASS: both browsers, selection, zoom and rotation");
-   if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) log.add("ORBIT PREVIEW PASS: large thumbnail, both browsers, textured stair geometry, GPU upload, corrected drag, zoom, texture cleanup");
+   if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) log.add("ORBIT PREVIEW PASS: parallel cards, independent side volume, both browsers, textured stair geometry, GPU upload, orbit controls, fullscreen flight, wheel movement, texture cleanup");
    log.add("TILE MENU PASS: classic and tiles render native actions");
-  } finally { StorageSettings.INSTANCE.tileInterface=oldLayout;client.setScreenAndShow(null); }
+  } finally {
+   StorageSettings.INSTANCE.tileInterface=oldLayout;
+   StorageSettings.INSTANCE.schematicTiles=oldSchematicTiles;
+   StorageSettings.save();
+   client.setScreenAndShow(null);
+  }
   checkRawMaterials(client);
   var translationKey = "litematica.config.hotkeys.name.openGuiMainMenu";
+  var missingKey = "litematica.gui.label.material_list.title.missing";
+  var verifierKey = "litematica.gui.label.schematic_verifier_display_type.missing";
   var languages = fi.dy.masa.malilib.util.i18n.i18nManager.create("litematica");
   languages.setLang("ru_ru");
   check(languages.translate(translationKey).equals("Открыть главное меню"),"Russian patch reaches independent MaLiLib locale");
+  check(languages.translate(missingKey).equals("Не хватает")&&languages.translate(verifierKey).equals("Недостающие"),
+      "Russian material list and verifier distinguish missing items and blocks");
   languages.setLang("rpr");
   check(languages.translate(translationKey).equals("Открыть главное меню"),"pre-reform game locale can use Russian Litematica");
+  check(languages.translate(missingKey).equals("Не хватаетъ")&&languages.translate(verifierKey).equals("Недостающіе"),
+      "pre-reform material list and verifier have their own localized labels");
   languages.setLang("en_us");
   check(languages.translate(translationKey).equals("openGuiMainMenu"),"English locale unaffected");
+  check(languages.translate(missingKey).equals("Missing"),"English material list label remains native");
   var locale = net.minecraft.resources.Identifier.fromNamespaceAndPath("litematica","lang/ru_ru.json");
   var layers = client.getResourceManager().getResourceStack(locale);
   try (var reader = layers.getLast().openAsReader()) {
    var overlay = com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
    check(overlay.get(translationKey).getAsString().equals("Открыть главное меню"),"Russian resource pack has priority");
+  }
+  for (String language : List.of("ru_ru","rpr")) {
+   var chestTrackerLocale = net.minecraft.resources.Identifier.fromNamespaceAndPath("chesttracker","lang/"+language+".json");
+   var resources = client.getResourceManager().getResourceStack(chestTrackerLocale);
+   try (var reader = resources.getLast().openAsReader()) {
+    var overlay = com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
+    check(overlay.get("chesttracker.compatibility.litematica.searchMissing").getAsString().equals("Найти недостающее"),
+        "Chest Tracker material toolbar gets the corrected search label");
+   }
   }
   log.add(" RUSSIAN PASS: resource pack priority and independent MaLiLib locale");
   String binary=System.getProperty("storages.binaryUnderTest");

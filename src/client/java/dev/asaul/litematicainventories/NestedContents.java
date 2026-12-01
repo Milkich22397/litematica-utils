@@ -6,7 +6,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.network.chat.Component;
 import java.util.*;
 
-/** Read-only, slot-based comparison of item container components. Never opens or moves items. */
+// Сравниваем содержимое вложенных контейнеров по ячейкам в чтении. буль буль карасик
 public final class NestedContents {
     public record Difference(String slot,ItemStack expected,ItemStack actual){}
     public record Result(List<Difference> differences){

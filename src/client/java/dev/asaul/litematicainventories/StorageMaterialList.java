@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import java.util.*;
 
-/** Independent view model: never mutates Litematica's building-material list. */
+// Отдельная модель для отображения. Исходный список строительных материалов лайтматики остаётся прежним
 public final class StorageMaterialList {
     public record Row(InventoryComparator.Key key,long expected,long actual,long missing,long extra) {}
     public final MaterialListBase original;

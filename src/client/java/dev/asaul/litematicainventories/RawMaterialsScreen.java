@@ -1,6 +1,7 @@
 package dev.asaul.litematicainventories;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.asaul.litematicainventories.mixin.ResourceMaterialListAccess;
 import fi.dy.masa.litematica.materials.MaterialListBase;
 import fi.dy.masa.malilib.gui.GuiScrollBar;
 import fi.dy.masa.malilib.gui.GuiTextFieldGeneric;
@@ -16,16 +17,20 @@ import java.util.*;
 
 public final class RawMaterialsScreen extends GuiBase {
     private static final int MAX_NODES = 6000;
-    record Part(ItemStack item, long count) {}
+    record Part(ItemStack item, long count) {
+        Part plus(Part other) { return new Part(item, Math.addExact(count, other.count)); }
+    }
     private record Recipe(int output, List<Part> inputs) {}
     record Node(Part part, List<Node> children) {}
     private record Row(Part part, String name, long available) {
         long missing() { return Math.max(0, part.count() - available); }
     }
 
-    private static final String[] COLUMNS = {
-        "storage.item.short", "storage.required", "storage.header.missing", "raw.available"
-    };
+    private static final String[] COLUMNS = {"item", "total", "missing", "available"};
+
+    private static String columnLabel(int column) {
+        return fi.dy.masa.malilib.util.StringUtils.translate("litematica.gui.label.material_list.title." + COLUMNS[column]);
+    }
     private static final int ROW_HEIGHT = 22;
     private final MaterialListBase materials;
     private final List<Node> roots = new ArrayList<>();
@@ -65,23 +70,25 @@ public final class RawMaterialsScreen extends GuiBase {
                     if (slots.isEmpty()) continue;
                     var output = entry.resultItems(context);
                     if (output.size() != 1 || output.getFirst().isEmpty()) continue;
-                    var inputs = new ArrayList<Part>();
+                    var inputs = new LinkedHashMap<InventoryComparator.Key, Part>();
                     boolean valid = true;
                     for (var slot : slots) {
                         if (slot instanceof SlotDisplay.Empty) continue;
                         var stack = slot.resolveForFirstStack(context);
                         if (stack.isEmpty()) { valid = false; break; }
-                        merge(inputs, new Part(stack, stack.getCount()));
+                        inputs.merge(new InventoryComparator.Key(stack), new Part(stack, stack.getCount()), Part::plus);
                     }
                     if (valid && !inputs.isEmpty()) {
                         var result = output.getFirst();
                         recipes.computeIfAbsent(result.getItem(), item -> new ArrayList<>())
-                                .add(new Recipe(result.getCount(), List.copyOf(inputs)));
+                                .add(new Recipe(result.getCount(), List.copyOf(inputs.values())));
                     }
                 }
             }
         }
+        var ignored = ((ResourceMaterialListAccess) materials).storages$ignored();
         for (var entry : materials.getMaterialsAll()) {
+            if (ignored.contains(entry)) continue;
             long count = ResourceAccounting.required(entry, materials);
             if (count > 0) roots.add(expand(new Part(entry.getStack(), count), recipes, new HashSet<>()));
         }
@@ -117,23 +124,10 @@ public final class RawMaterialsScreen extends GuiBase {
         }
     }
 
-    private static void merge(List<Part> parts, Part next) {
-        for (int i = 0; i < parts.size(); i++) {
-            var old = parts.get(i);
-            if (ItemStack.isSameItemSameComponents(old.item(), next.item())) {
-                parts.set(i, new Part(old.item(), Math.addExact(old.count(), next.count())));
-                return;
-            }
-        }
-        parts.add(next);
-    }
-
-
     private void collect(Node node) {
         if (node.children().isEmpty() || collapsed.contains(node)) {
             var part = node.part();
-            totals.merge(new InventoryComparator.Key(part.item()), part,
-                    (old, next) -> new Part(old.item(), Math.addExact(old.count(), next.count())));
+            totals.merge(new InventoryComparator.Key(part.item()), part, Part::plus);
         } else {
             node.children().forEach(this::collect);
         }
@@ -266,7 +260,7 @@ public final class RawMaterialsScreen extends GuiBase {
 
     private void updateHeaders() {
         for (int i = 0; i < headers.size(); i++) {
-            headers.get(i).setDisplayString("§l" + tr(COLUMNS[i]) + (sort == i ? descending ? " ▾" : " ▴" : ""));
+            headers.get(i).setDisplayString("§l" + columnLabel(i) + (sort == i ? descending ? " ▾" : " ▴" : ""));
         }
     }
 
@@ -303,9 +297,9 @@ public final class RawMaterialsScreen extends GuiBase {
             drawCount(g, 3, y, row.available(), 0xFFFFFFFF);
             if (hovered) {
                 g.getGuiGraphics().setTooltipForNextFrame(font, List.of(row.part().item().getHoverName(),
-                        Component.translatable("raw.amount", tr(COLUMNS[1]), row.part().count()),
-                        Component.translatable("raw.amount", tr(COLUMNS[2]), row.missing()),
-                        Component.translatable("raw.amount", tr(COLUMNS[3]), row.available())), Optional.empty(), mx, my);
+                        Component.translatable("raw.amount", columnLabel(1), row.part().count()),
+                        Component.translatable("raw.amount", columnLabel(2), row.missing()),
+                        Component.translatable("raw.amount", columnLabel(3), row.available())), Optional.empty(), mx, my);
             }
         }
     }
@@ -367,3 +361,4 @@ public final class RawMaterialsScreen extends GuiBase {
 
     private static String tr(String key) { return Component.translatable(key).getString(); }
 }
+// Абсолютная усталость вызвана у меня данным кодом

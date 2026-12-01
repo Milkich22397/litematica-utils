@@ -9,7 +9,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
-/** Coordinates are GUI units relative to the container's top-right corner, per menu class. */
+// Координаты в единицах интерфейса отсчитываются от правого верхнего угла отдельно для каждого класса меню
 public final class TrackingButton extends AbstractWidget {
     private static final Identifier ICON=Identifier.fromNamespaceAndPath("litematicainventories","textures/gui/tracking.png");
     private final AbstractContainerScreen<?> screen;
@@ -36,7 +36,6 @@ public final class TrackingButton extends AbstractWidget {
         boolean tracked=TrackedStorageStore.tracked(o),edit=StorageSettings.arrangeTrackingButton;
         int x=getX(),y=getY();
         g.blit(RenderPipelines.GUI_TEXTURED,ICON,x,y,0f,0f,16,14,1328,1184,1328,1184);
-        // A small status mark leaves the PNG background completely transparent.
         if(tracked)g.fill(x+12,y+10,x+15,y+13,0xFF55DD77);
         var text=Component.translatable(edit?"storages.track.drag":!StorageSettings.INSTANCE.resourceTracking?"storages.disabled":!o.synchronizedMenu?"storage.status.sync":tracked?"storages.track.remove":"storages.track.add");
         setMessage(text);if(isHovered&&!pressed)g.setTooltipForNextFrame(Minecraft.getInstance().font,java.util.List.of(text,Component.translatable("storages.track.hold")),java.util.Optional.empty(),mx,my);

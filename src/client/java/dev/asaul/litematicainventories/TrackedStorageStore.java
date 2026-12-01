@@ -10,7 +10,6 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.slf4j.LoggerFactory;
 
-/** Independent, permanent resource ledger. All mutations and codec work are on the client thread. */
 public final class TrackedStorageStore {
     public record Key(String server,String dimension,String identity) {}
     public record Entry(Key key,List<BlockPos> positions,List<String> states,int size,int dataVersion,CompoundTag data,boolean valid,String label,String group,long observedAt) {
@@ -77,7 +76,6 @@ public final class TrackedStorageStore {
             var states=personal(o)?List.<String>of():o.states.stream().map(ContainerMenuAdapter::identityState).toList();var old=entries.get(k);
             int version=net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version();
             if(old!=null&&old.valid&&old.dataVersion==version&&old.states.equals(states)&&old.data.equals(data)){long now=System.currentTimeMillis();if(old.observedAt==0||now-old.observedAt>=60_000){entries.put(k,new Entry(k,old.positions,old.states,old.size,old.dataVersion,old.data,true,old.label,old.group,now));changed();}return true;}
-            // Keep labels/groups when a double chest topology changes.
             var details=old; if(details==null)for(var matched:matching(o)){details=entries.get(matched);if(details!=null)break;}
             removeMatching(o);
             var entry=new Entry(k,personal(o)?List.of():o.adapter.halves(),personal(o)?List.of():states,items.size(),version,data,true,details==null?"":details.label(),details==null?"":details.group(),System.currentTimeMillis());entries.put(k,entry);index(entry);changed();return true;
@@ -87,7 +85,6 @@ public final class TrackedStorageStore {
     public static void edit(Key key,String label,String group){load();var e=entries.get(key);if(e==null)return;String name=label.strip();if(name.length()>80)name=name.substring(0,80);if(!group.isEmpty()&&!StorageGroups.groups(key.server()).containsKey(group))return;if(e.label.equals(name)&&e.group.equals(group))return;entries.put(key,new Entry(key,e.positions,e.states,e.size,e.dataVersion,e.data,e.valid,name,group,e.observedAt));changed();flush();}
     public static void remove(Key key){load();var old=entries.remove(key);if(old==null)return;for(var pos:old.positions)positions.remove(new CacheKey(key.server,key.dimension,pos));changed();flush();}
     public static void ungroup(String server,String group){load();for(var item:entries.entrySet()){var e=item.getValue();if(e.key.server.equals(server)&&e.group.equals(group))item.setValue(new Entry(e.key,e.positions,e.states,e.size,e.dataVersion,e.data,e.valid,e.label,"",e.observedAt));}changed();}
-    /** Explicit cleanup only; legacy entries without a timestamp are preserved. */
     public static int removeOlderThan(long hours){if(hours<1||hours>876000)return 0;load();long cutoff=System.currentTimeMillis()-hours*3600000L;var keys=entries.values().stream().filter(e->e.observedAt>0&&e.observedAt<cutoff).map(Entry::key).toList();for(var key:keys){var e=entries.remove(key);for(var pos:e.positions)positions.remove(new CacheKey(key.server,key.dimension,pos));}if(!keys.isEmpty()){changed();flush();}return keys.size();}
     public static void organizationChanged(){load();changed();flush();}
     private static void changed(){revision++;if(!dirty)due=System.currentTimeMillis()+500;dirty=true;}

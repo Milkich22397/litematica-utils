@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import com.mojang.blaze3d.platform.InputConstants;
 
-/** Always present for tracked containers; local label only, with a transparent title-bar field. */
+// У отслеживаемого контейнера всегда есть прозрачное поле в заголовке для локального имени
 public final class ContainerNameField extends EditBox {
     private final AbstractContainerMenu menu;
     private TrackedStorageStore.Key key;

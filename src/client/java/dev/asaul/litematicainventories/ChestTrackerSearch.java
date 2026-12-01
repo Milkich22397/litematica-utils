@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-/** Optional bridge to Chest Tracker's bundled Where Is It search API. No optional types in signatures. */
+// интеграция Where is it/chest tracker (опцианально)
 public final class ChestTrackerSearch {
     private record Bridge(Constructor<?> request,Method populate,Object context,Method invoke) {}
     private static final class Holder { private static final Bridge API=resolve(); }

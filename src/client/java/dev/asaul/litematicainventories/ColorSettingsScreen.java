@@ -12,7 +12,7 @@ public final class ColorSettingsScreen extends Screen {
  }
  @Override protected void init(){int y=Math.max(35,height/2-90);var c=StorageSettings.INSTANCE;
   color(y,"storage.diff.missing",c.missingColor,v->c.missingColor=v);color(y+24,"storage.diff.extra",c.extraColor,v->c.extraColor=v);color(y+48,"storage.color.count",c.countColor,v->c.countColor=v);color(y+72,"storage.diff.wrong",c.wrongColor,v->c.wrongColor=v);color(y+96,"storage.diff.unknown",c.unknownColor,v->c.unknownColor=v);
-  addRenderableWidget(Button.builder(Component.translatable("litematicainventories.done"),b->onClose()).bounds(width/2-60,y+126,120,20).build());
+  addRenderableWidget(InterfaceTheme.button(width/2-60,y+126,120,20,Component.translatable("litematicainventories.done"),b->onClose()));
  }
  @Override public void onClose(){StorageSettings.save();minecraft.setScreenAndShow(parent);}
  @Override public boolean isPauseScreen(){return false;}

@@ -19,7 +19,7 @@ public final class InventoryData {
         var tag=new CompoundTag();tag.put("Items",list);
         return tag;
     }
-    /** Fail closed on unknown ids/components, duplicate or out-of-range slots. */
+    // ОТКЛОНИИИИИТЬ!!! данные с неизвестными ID или компонентами, а еще с повторяющимися или недопустимыми индексами ячеек. хехе
     public static List<ItemStack> decode(CompoundTag tag,int size,HolderLookup.Provider registries) {
         if (!(tag.get("Items") instanceof ListTag list)) throw new IllegalArgumentException("Unknown inventory");
         List<ItemStack> items=new ArrayList<>(Collections.nCopies(size,ItemStack.EMPTY)); Set<Integer> seen=new HashSet<>();

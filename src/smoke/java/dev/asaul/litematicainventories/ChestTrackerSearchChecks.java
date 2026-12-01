@@ -13,7 +13,7 @@ import fi.dy.masa.malilib.gui.button.ButtonBase;
 import fi.dy.masa.malilib.gui.widgets.*;
 import dev.asaul.litematicainventories.mixin.ButtonLabelAccess;
 
-/** Synthetic memories use only the generated integration world; the real external search/rendering runs. */
+// Synthetic memories use only the generated integration world; the real external search/rendering runs.
 final class ChestTrackerSearchChecks {
     private static Object field(Object o,Class<?> type,String name)throws Exception{var f=type.getDeclaredField(name);f.setAccessible(true);return f.get(o);}
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}

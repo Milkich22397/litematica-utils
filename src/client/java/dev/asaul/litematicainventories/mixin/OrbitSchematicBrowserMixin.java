@@ -1,9 +1,15 @@
 package dev.asaul.litematicainventories.mixin;
 
+import dev.asaul.litematicainventories.ExpandedSchematicScreen;
 import dev.asaul.litematicainventories.InterfaceTheme;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.asaul.litematicainventories.OrbitPreviewInput;
 import dev.asaul.litematicainventories.OrbitSchematicModel;
+import dev.asaul.litematicainventories.SchematicCardQueue;
+import dev.asaul.litematicainventories.SchematicCardPreview;
+import java.util.concurrent.CompletableFuture;
 import fi.dy.masa.litematica.gui.GuiSchematicBrowserBase;
 import fi.dy.masa.litematica.gui.widgets.WidgetSchematicBrowser;
 import fi.dy.masa.litematica.schematic.SchematicMetadata;
@@ -32,9 +38,14 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
     @Shadow protected abstract SchematicMetadata getSchematicMetadata(DirectoryEntry entry);
 
     @Unique private static final int storages$RESOLUTION=512;
+    @Unique private final SchematicCardQueue storages$queue=new SchematicCardQueue();
     @Unique private Path storages$file;
+    @Unique private Object storages$resourceModels;
     @Unique private OrbitSchematicModel storages$model;
+    @Unique private CompletableFuture<SchematicCardPreview.OrbitFrame> storages$pending;
     @Unique private List<String> storages$info=List.of();
+    @Unique private List<FormattedCharSequence> storages$infoLines=List.of();
+    @Unique private int storages$infoOffset,storages$visibleInfoLines,storages$panelX;
     @Unique private DynamicTexture storages$texture;
     @Unique private Identifier storages$textureId;
     @Unique private int storages$x,storages$y,storages$size,storages$mouseX,storages$mouseY;
@@ -46,6 +57,8 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
             String context,Path directory,ISelectionListener<DirectoryEntry> selection,IFileBrowserIconProvider icons) {
         super(x,y,width,height,cache,context,directory,selection,icons);
     }
+
+    @Override public SchematicCardQueue storages$queue() { return storages$queue; }
 
     @Inject(method="drawAdditionalContents",at=@At("HEAD"))
     private void storages$mouse(GuiContext graphics,int x,int y,CallbackInfo ci) {
@@ -65,6 +78,7 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
         if (!getClass().equals(WidgetSchematicBrowser.class)) return;
         if (entry==null || entry.getType()!=DirectoryEntryType.FILE ||
                 !entry.getName().toLowerCase(Locale.ROOT).endsWith(".litematic")) {
+            storages$cancelPreview();
             storages$file=null;
             storages$model=null;
             storages$dragging=false;
@@ -74,10 +88,23 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
         var meta=getSchematicMetadata(entry);
         if(meta==null) return;
         Path path=entry.getFullPath();
-        if(!Objects.equals(storages$file,path)) {
+        var models=mc.getModelManager().getBlockStateModelSet();
+        SchematicCardPreview.OrbitFrame firstFrame=null;
+        if(!Objects.equals(storages$file,path) || storages$resourceModels!=models) {
+            storages$resourceModels=models;
             storages$file=path;
-            storages$model=OrbitSchematicModel.load(path,meta.getTotalVolume());
+            storages$cancelPreview();
+            storages$model=null;
+            if (OrbitSchematicModel.supportsVolume(meta.getTotalVolume())) {
+                storages$pending=SchematicCardPreview.requestOrbit(path,meta.getTotalVolume(),storages$RESOLUTION);
+            }
             storages$info=storages$describe(meta);
+            var lines=new ArrayList<FormattedCharSequence>();
+            for (String line : storages$info) {
+                lines.addAll(mc.font.split(Component.literal(line),Math.max(1,infoWidth-12)));
+            }
+            storages$infoLines=List.copyOf(lines);
+            storages$infoOffset=0;
             storages$yaw=0.69;
             storages$pitch=0.48;
             storages$scale=1;
@@ -85,23 +112,58 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
             storages$dragging=false;
             storages$nextFrame=0;
             storages$lastZoom=0;
+        } else if (storages$pending!=null && storages$pending.isDone()) {
+            firstFrame=storages$pending.getNow(null);
+            storages$pending=null;
+            if (firstFrame!=null) storages$model=firstFrame.model();
         }
-        if(storages$model==null) return;
+        var thumbnails=(SchematicThumbnailAccess)this;
+        var still=storages$model==null ? thumbnails.storages$previews().get(path) : null;
         int lineHeight=height<155?9:12;
-        int header=12+storages$info.size()*lineHeight;
-        int size=Math.min(infoWidth-12,height-header-6);
-        if(size<32) return;
         int x=posX+totalWidth-infoWidth;
+        storages$panelX=x;
+        int minPreview=height>=85 && infoWidth>=44 ? 32 : 0;
+        storages$visibleInfoLines=Math.min(storages$infoLines.size(),Math.max(0,(height-18-minPreview)/lineHeight));
+        storages$infoOffset=Math.min(storages$infoOffset,storages$infoLines.size()-storages$visibleInfoLines);
+        int header=12+storages$visibleInfoLines*lineHeight;
+        int size=Math.min(infoWidth-12,height-header-6);
+        RenderUtils.drawOutlinedBox(graphics,x,posY,infoWidth,height,InterfaceTheme.tone(0xE0121212),InterfaceTheme.tone(0xFF585858));
+        for (int i=0;i<storages$visibleInfoLines;i++) {
+            int row=i+storages$infoOffset;
+            graphics.getGuiGraphics().text(mc.font,storages$infoLines.get(row),x+6,posY+6+i*lineHeight,
+                    row==0?0xFFF4F4F4:0xFFBFBFBF,false);
+        }
+        if (size<32) {
+            ci.cancel();
+            return;
+        }
         storages$x=x+(infoWidth-size)/2;
         storages$y=posY+header;
         storages$size=size;
-        RenderUtils.drawOutlinedBox(graphics,x,posY,infoWidth,height,InterfaceTheme.tone(0xE0121212),InterfaceTheme.tone(0xFF585858));
-        for(int i=0;i<storages$info.size();i++)
-            storages$text(graphics,storages$info.get(i),x+6,posY+6+i*lineHeight,i==0?0xFFF4F4F4:0xFFBFBFBF);
         RenderUtils.drawOutlinedBox(graphics,storages$x,storages$y,size,size,InterfaceTheme.tone(0xEF0C0C0C),InterfaceTheme.tone(0xFF424242));
-        storages$updateImage();
-        if(storages$textureId!=null)
-            graphics.blit(RenderPipelines.GUI_TEXTURED,storages$textureId,storages$x,storages$y,0,0,size,size,size,size);
+        if (storages$model!=null) {
+            if (firstFrame!=null) {
+                storages$upload(firstFrame.pixels());
+                storages$dirty=false;
+                storages$smooth=false;
+                storages$lastZoom=System.nanoTime();
+            } else {
+                storages$updateImage();
+            }
+        }
+        var textureId=still!=null ? still.getLeft() : storages$model==null ? null : storages$textureId;
+        if(textureId!=null)
+            graphics.blit(RenderPipelines.GUI_TEXTURED,textureId,storages$x,storages$y,0,0,size,size,size,size);
+        if (storages$model!=null) {
+            int bx=storages$x+size-19,by=storages$y+3;
+            boolean hovered=storages$expandHit(storages$mouseX,storages$mouseY);
+            if (InterfaceTheme.usesTileButtons()) InterfaceTheme.drawButton(graphics.getGuiGraphics(),bx,by,16,16,true,hovered);
+            else graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+                    net.minecraft.resources.Identifier.withDefaultNamespace(hovered?"widget/button_highlighted":"widget/button"),bx,by,16,16);
+            graphics.text(mc.font,"↗",bx+4,by+4,0xFFFFFFFF,false);
+            if (hovered) graphics.getGuiGraphics().setTooltipForNextFrame(mc.font,
+                    List.of(Component.translatable("preview.expand")),java.util.Optional.empty(),storages$mouseX,storages$mouseY);
+        }
         ci.cancel();
     }
 
@@ -114,7 +176,8 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
         if(meta.hasBeenModified() && meta.getTimeModified()>0)
             info.add(StringUtils.translate(prefix+"time_modified",DATE_FORMAT.format(new Date(meta.getTimeModified()))));
         info.add(StringUtils.translate(prefix+"region_count",meta.getRegionCount()));
-        info.add(StringUtils.translate(prefix+"total_blocks_and_volume",meta.getTotalBlocks(),meta.getTotalVolume()));
+        info.add(StringUtils.translate(prefix+"total_volume",meta.getTotalVolume()));
+        info.add(StringUtils.translate(prefix+"total_blocks",meta.getTotalBlocks()));
         var dimensions=meta.getEnclosingSize();
         info.add(StringUtils.translate(prefix+"enclosing_size_value",dimensions.getX()+" × "+dimensions.getY()+" × "+dimensions.getZ()));
         if(meta.getSchematicVersion()>0) info.add(StringUtils.translate(prefix+"version",meta.getSchematicVersion()));
@@ -123,36 +186,44 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
         return List.copyOf(info);
     }
 
-    @Unique private void storages$text(GuiContext graphics,String value,int x,int y,int color) {
-        if(value.isEmpty()) return;
-        graphics.text(mc.font,mc.font.plainSubstrByWidth(value,infoWidth-12),x,y,color,false);
-    }
-
     @Unique private void storages$updateImage() {
         long now=System.nanoTime();
         boolean smooth=!storages$dragging && now-storages$lastZoom>=130_000_000L;
         if((!storages$dirty && !(smooth && !storages$smooth)) || now<storages$nextFrame) return;
+        var pixels=smooth
+                ? storages$model.renderSmooth(storages$RESOLUTION,storages$yaw,storages$pitch,storages$scale)
+                : storages$model.render(storages$RESOLUTION,storages$yaw,storages$pitch,storages$scale);
+        storages$smooth=smooth;
+        storages$upload(pixels);
+        storages$dirty=false;
+        storages$nextFrame=now+32_000_000;
+    }
+
+    @Unique private void storages$upload(int[] pixels) {
         if(storages$texture==null) {
             storages$textureId=Identifier.fromNamespaceAndPath("litematicainventories","orbit/"+UUID.randomUUID());
             storages$texture=new DynamicTexture(()->"Schematic orbit",new NativeImage(storages$RESOLUTION,storages$RESOLUTION,false));
             mc.getTextureManager().register(storages$textureId,storages$texture);
         }
-        var pixels=smooth
-                ? storages$model.renderSmooth(storages$RESOLUTION,storages$yaw,storages$pitch,storages$scale)
-                : storages$model.render(storages$RESOLUTION,storages$yaw,storages$pitch,storages$scale);
-        storages$smooth=smooth;
         var image=storages$texture.getPixels();
         for(int i=0;i<pixels.length;i++) image.setPixel(i%storages$RESOLUTION,i/storages$RESOLUTION,pixels[i]);
         storages$texture.upload();
-        storages$dirty=false;
-        storages$nextFrame=now+32_000_000;
     }
 
     @Unique private boolean storages$hit(double x,double y) {
-        return storages$size>0 && x>=storages$x && x<storages$x+storages$size
+        return storages$model!=null && storages$size>0 && x>=storages$x && x<storages$x+storages$size
                 && y>=storages$y && y<storages$y+storages$size;
     }
+    @Unique private boolean storages$expandHit(double x,double y) {
+        return storages$hit(x,y) && x>=storages$x+storages$size-19 && x<storages$x+storages$size-3
+                && y>=storages$y+3 && y<storages$y+19;
+    }
+
     @Override public boolean storages$startOrbit(double x,double y) {
+        if (storages$expandHit(x,y)) {
+            mc.setScreenAndShow(new ExpandedSchematicScreen(parent,storages$model,storages$yaw,storages$pitch,storages$scale));
+            return true;
+        }
         if(!storages$hit(x,y)) return false;
         storages$mouseX=(int)x;
         storages$mouseY=(int)y;
@@ -165,7 +236,14 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
         return wasDragging;
     }
     @Override public boolean storages$zoom(double x,double y,double amount) {
-        if(!storages$hit(x,y) || amount==0) return false;
+        if (amount==0) return false;
+        int overflow=storages$infoLines.size()-storages$visibleInfoLines;
+        if (storages$file!=null && overflow>0 && x>=storages$panelX && x<storages$panelX+infoWidth
+                && y>=posY+6 && y<posY+6+storages$visibleInfoLines*(Math.min(infoHeight,parent.getMaxInfoHeight())<155?9:12)) {
+            storages$infoOffset=Math.clamp(storages$infoOffset+(amount>0?-1:1),0,overflow);
+            return true;
+        }
+        if(!storages$hit(x,y)) return false;
         storages$lastZoom=System.nanoTime();
         storages$scale=Math.clamp(storages$scale*Math.pow(1.14,amount),0.4,5);
         storages$dirty=true;
@@ -182,7 +260,14 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
         super.removed();
     }
 
+    @Unique private void storages$cancelPreview() {
+        if (storages$pending!=null) storages$pending.cancel(false);
+        storages$pending=null;
+    }
+
     @Unique private void storages$release() {
+        storages$cancelPreview();
+        storages$queue.clear();
         if(storages$textureId!=null) mc.getTextureManager().release(storages$textureId);
         storages$texture=null;
         storages$textureId=null;

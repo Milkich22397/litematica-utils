@@ -11,7 +11,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import java.util.*;
 
-/** Shared tabs and sidebar. Preferences can be reverted; confirmed ledger operations are immediate. */
+// Общие вкладки и боковая панель
 public abstract class StorageDashboard extends GuiBase {
     protected final Screen previous;
     protected final MaterialListBase materialList;
@@ -27,7 +27,8 @@ public abstract class StorageDashboard extends GuiBase {
     private boolean invalidInput;
     private final Set<String> invalidFields=new HashSet<>();
     private final Map<String,String> drafts=new HashMap<>();
-    private record Region(String key,int top,int bottom){}
+    private record Region(String key,int top,int bottom,String title,String help){}
+    private Region hoverHint;
     private final List<Region> regions=new ArrayList<>();
     private enum Kind { BOOL,INT,LONG,TEXT,COLOR,RGB }
     private record Option(String field,String label,String help,Kind kind,long min,long max){}
@@ -58,7 +59,10 @@ public abstract class StorageDashboard extends GuiBase {
     private static StorageSettings copy(StorageSettings s){var g=new Gson();return g.fromJson(g.toJson(s),StorageSettings.class);}
     protected static String tr(String key,Object...args){return Component.translatable(key,args).getString();}
     protected ButtonGeneric button(String id,int x,int y,int w,String text,Runnable action){
-        var b=new ButtonGeneric(x,y,Math.max(16,w),20,font.plainSubstrByWidth(text,Math.max(8,w-8)));if(font.width(text)>w-8)b.setHoverStrings(text);addButton(b,(a,m)->action.run());controls.put(id,b);return b;
+        boolean clipped=font.width(text)>w-8;
+        String label=clipped?font.plainSubstrByWidth(text,Math.max(4,w-8-font.width("…")))+"…":text;
+        var b=new ButtonGeneric(x,y,Math.max(16,w),20,label);
+        if(clipped)b.setHoverStrings(text);addButton(b,(a,m)->action.run());controls.put(id,b);return b;
     }
     protected void describe(String key,String heading,String body){if(!selected.equals(key)||!infoBody.equals(body)){selected=key;infoTitle=heading;infoBody=body;infoOffset=0;}}
     protected abstract void initStorages();
@@ -70,14 +74,18 @@ public abstract class StorageDashboard extends GuiBase {
     protected abstract boolean storageScroll(double x,double y,double v);
     protected abstract void storageTick();
     protected abstract void cancelDrag();
-    public final void selectTab(int next){if(next==tab)return;cancelDrag();searches[tab]=query;offsets[tab]=optionOffset;tab=next;query=searches[tab];optionOffset=offsets[tab];selected="";infoTitle="";infoBody="";infoOffset=0;focusSearch=false;initGui();}
+    public final void selectTab(int next){if(next==tab)return;cancelDrag();searches[tab]=query;offsets[tab]=optionOffset;tab=next;query=searches[tab];optionOffset=offsets[tab];selected="";infoTitle="";infoBody="";hoverHint=null;infoOffset=0;focusSearch=false;initGui();}
     @Override public final void initGui(){
         super.initGui();controls.clear();inputs.clear();regions.clear();
         railWidth=Math.max(110,width*31/100);railX=width-railWidth-8;leftRight=railX-8;
         int tw=(width-20)/3;String[] names={"dashboard.tab.storages","dashboard.tab.preferences","dashboard.tab.data"};
         for(int n=0;n<3;n++){int target=n;var b=button("tab."+n,8+n*(tw+2),6,tw,tr(names[n]),()->selectTab(target));b.setEnabled(n!=tab);}
-        // Search is always the first text field, so rebuilding filtered rows retains its focus.
-        var search=new GuiTextFieldGeneric(railX+4,height-124,railWidth-8,18,font);search.setMaxLengthWrapper(120);search.setHint(Component.translatable(tab==0?"dashboard.search.storage":"dashboard.search.setting"));search.setValueWrapper(query);
+        // Поиск это первое текстовое поле. При перестроении отфильтрованных строк оно сохраняет фокус
+        var search=new GuiTextFieldGeneric(railX+4,height-124,railWidth-8,18,font);search.setMaxLengthWrapper(120);
+        String hint=tr(tab==0?"dashboard.search.storage":"dashboard.search.setting");
+        int hintWidth=railWidth-18;
+        if(font.width(hint)>hintWidth)hint=font.plainSubstrByWidth(hint,Math.max(0,hintWidth-font.width("…")))+"…";
+        search.setHint(Component.literal(hint));search.setValueWrapper(query);
         addTextField(search,f->{query=f.getValueWrapper();optionOffset=0;pendingRefresh=true;return true;});search.setFocusedWrapper(focusSearch);focusSearch=false;
         if(tab==0)initStorages();else initOptions();
         var s=StorageSettings.INSTANCE;
@@ -93,7 +101,7 @@ public abstract class StorageDashboard extends GuiBase {
     private void put(Option o,Object value){try{StorageSettings.class.getField(o.field()).set(StorageSettings.INSTANCE,value);}catch(ReflectiveOperationException e){throw new IllegalStateException(e);}ResourceAccounting.tick(mc);}
     private boolean matches(String label,String help){String q=query.strip().toLowerCase(Locale.ROOT);return q.isEmpty()||(tr(label)+" "+tr(help)).toLowerCase(Locale.ROOT).contains(q);}
     private void option(Option o,int y){
-        int w=leftRight-16;regions.add(new Region(o.field(),y,y+24));String label=tr(o.label());
+        int w=leftRight-16;String label=tr(o.label());regions.add(new Region(o.field(),y,y+24,label,tr(o.help())));
         if(o.kind()==Kind.BOOL){String status=tr((Boolean)value(o)?"dashboard.yes":"dashboard.no");button(o.field(),8,y,w,font.plainSubstrByWidth(label,Math.max(20,w-font.width(status)-20))+"  "+status,()->{describe(o.field(),label,tr(o.help()));put(o,!(Boolean)value(o));initGui();});}
         else{
             int iw=Math.min(100,Math.max(62,w/3));button(o.field()+".label",8,y,w-iw-4,label,()->describe(o.field(),label,tr(o.help())));
@@ -125,7 +133,7 @@ public abstract class StorageDashboard extends GuiBase {
     private void initOptions(){
         var opts=options().stream().filter(o->matches(o.label(),o.help())).toList();var acts=actions().stream().filter(a->matches(a.label(),a.help())).toList();optionCount=opts.size()+acts.size();int capacity=Math.max(1,(height-66)/26);optionOffset=Math.clamp(optionOffset,0,Math.max(0,optionCount-capacity));
         int row=0;for(var o:opts){if(row>=optionOffset&&row<optionOffset+capacity)option(o,34+(row-optionOffset)*26);row++;}
-        for(var a:acts){if(row>=optionOffset&&row<optionOffset+capacity){int y=34+(row-optionOffset)*26;regions.add(new Region(a.id(),y,y+24));var b=button(a.id(),8,y,leftRight-16,tr(a.label()),()->{describe(a.id(),tr(a.label()),tr(a.help(),StorageSettings.INSTANCE.cleanupHours));a.run().run();if(mc.gui.screen()==this)initGui();});if(a.id().equals("storage.cleanup"))b.setEnabled(!invalidFields.contains("cleanupHours"));}row++;}
+        for(var a:acts){if(row>=optionOffset&&row<optionOffset+capacity){int y=34+(row-optionOffset)*26;regions.add(new Region(a.id(),y,y+24,tr(a.label()),tr(a.help(),StorageSettings.INSTANCE.cleanupHours)));var b=button(a.id(),8,y,leftRight-16,tr(a.label()),()->{describe(a.id(),tr(a.label()),tr(a.help(),StorageSettings.INSTANCE.cleanupHours));a.run().run();if(mc.gui.screen()==this)initGui();});if(a.id().equals("storage.cleanup"))b.setEnabled(!invalidFields.contains("cleanupHours"));}row++;}
         button("scroll.up",8,height-28,26,"<",()->{optionOffset=Math.max(0,optionOffset-capacity);initGui();});button("scroll.down",38,height-28,26,">",()->{optionOffset=Math.min(Math.max(0,optionCount-capacity),optionOffset+capacity);initGui();});
     }
     private void reset(){
@@ -139,10 +147,30 @@ public abstract class StorageDashboard extends GuiBase {
     @Override public final void onClose(){cancel();}
     @Override public boolean onKeyTyped(net.minecraft.client.input.KeyEvent event){if(event.key()==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE){cancel();return true;}return super.onKeyTyped(event);}
     @Override protected final void drawTitle(GuiContext g,int mx,int my,float dt){}
-    @Override protected final void drawScreenBackground(GuiContext g,int mx,int my){super.drawScreenBackground(g,mx,my);g.fill(4,30,leftRight,height-4,InterfaceTheme.tone(0x90191919));g.fill(railX,30,width-4,height-4,InterfaceTheme.tone(0xB0141414));g.fill(railX-4,30,railX-2,height-4,InterfaceTheme.tone(0xFF666666));if(tab==0)drawStorageBackground(g,mx,my);else for(var r:regions)if(r.key().equals(selected))g.fill(6,r.top()-1,leftRight-6,r.bottom(),InterfaceTheme.tone(0xA0494949));}
+    @Override protected final void drawScreenBackground(GuiContext g,int mx,int my){
+        super.drawScreenBackground(g,mx,my);
+        if(StorageSettings.INSTANCE.tileInterface){
+            g.fill(4,30,leftRight,height-4,InterfaceTheme.tone(0xC00F0F0F));
+            g.outline(4,30,leftRight-4,height-34,InterfaceTheme.tone(0xFF414141));
+            g.fill(railX,30,width-4,height-4,InterfaceTheme.tone(0xD0171717));
+            g.outline(railX,30,width-4-railX,height-34,InterfaceTheme.tone(0xFF414141));
+            int tw=(width-20)/3;
+            int tabX=8+tab*(tw+2);
+            g.fill(tabX,26,tabX+tw,28,InterfaceTheme.tone(0xFFAAAAAA));
+        }else{
+            g.fill(4,30,leftRight,height-4,InterfaceTheme.tone(0x90191919));
+            g.fill(railX,30,width-4,height-4,InterfaceTheme.tone(0xB0141414));
+            g.fill(railX-4,30,railX-2,height-4,InterfaceTheme.tone(0xFF666666));
+        }
+        if(tab==0)drawStorageBackground(g,mx,my);
+        else for(var r:regions)if(r.key().equals(selected))g.fill(6,r.top()-1,leftRight-6,r.bottom(),InterfaceTheme.tone(0xA0494949));
+    }
     @Override protected final void drawContents(GuiContext g,int mx,int my,float dt){
         if(tab==0)drawStorages(g,mx,my,dt);else if(optionCount==0)g.text(font,tr("dashboard.empty"),10,40,0xFFBBBBBB);
-        String heading=infoTitle.isBlank()?tr("dashboard.info.title"):infoTitle;String body=infoBody.isBlank()?tr(tab==0?"dashboard.info.storage":"dashboard.info.setting"):infoBody;
+        Region hint=tab==0?null:mx>=railX&&my>=34&&my<height-132?hoverHint:optionAt(mx,my);
+        if(!Objects.equals(hint,hoverHint)){hoverHint=hint;infoOffset=0;}
+        String heading=hint!=null?hint.title():tab==0&&!infoTitle.isBlank()?infoTitle:tr("dashboard.info.title");
+        String body=hint!=null?hint.help():tab==0&&!infoBody.isBlank()?infoBody:tr(tab==0?"dashboard.info.storage":"dashboard.info.setting");
         if(invalidInput)body=tr("dashboard.invalid")+"\n\n"+body;
         int w=railWidth-16;var titleLines=font.split(Component.literal(heading),w);int y=tab==0?62:38;int maxY=height-132;
         for(int n=0;n<Math.min(2,titleLines.size())&&y+10<=maxY;n++,y+=11)g.text(font,titleLines.get(n),railX+8,y,0xFFFFFFFF);
@@ -151,12 +179,16 @@ public abstract class StorageDashboard extends GuiBase {
         if(capacity>0&&lines.size()>capacity){int track=maxY-infoStart,handle=Math.max(6,track*capacity/lines.size());int top=infoStart+(track-handle)*infoOffset/(lines.size()-capacity);g.fill(width-10,infoStart,width-8,maxY,InterfaceTheme.tone(0xFF444444));g.fill(width-10,top,width-8,top+handle,InterfaceTheme.tone(0xFFBBBBBB));}
         if(tab!=0)g.text(font,tr("dashboard.list.count",optionCount),72,height-22,0xFFAAAAAA);
     }
+    private Region optionAt(double x,double y){
+        if(x<8||x>=leftRight-8)return null;
+        for(var region:regions)if(y>=region.top()&&y<region.bottom())return region;
+        return null;
+    }
     @Override public final boolean onMouseClicked(MouseButtonEvent event,boolean doubleClick){
         if(tab==0&&storageClick(event,doubleClick))return true;
-        if(tab!=0&&event.x()<leftRight)for(var r:regions)if(event.y()>=r.top()&&event.y()<r.bottom()){
-            for(var o:options())if(o.field().equals(r.key()))describe(o.field(),tr(o.label()),tr(o.help()));
-            for(var a:actions())if(a.id().equals(r.key()))describe(a.id(),tr(a.label()),tr(a.help(),StorageSettings.INSTANCE.cleanupHours));
-        }return super.onMouseClicked(event,doubleClick);
+        var region=tab==0?null:optionAt(event.x(),event.y());
+        if(region!=null)describe(region.key(),region.title(),region.help());
+        return super.onMouseClicked(event,doubleClick);
     }
     @Override public final boolean onMouseDragged(MouseButtonEvent event,double dx,double dy){return tab==0&&storageDrag(event,dx,dy)||super.onMouseDragged(event,dx,dy);}
     @Override public final boolean onMouseReleased(MouseButtonEvent event){return tab==0&&storageRelease(event)||super.onMouseReleased(event);}

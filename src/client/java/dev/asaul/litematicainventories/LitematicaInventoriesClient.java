@@ -41,6 +41,7 @@ public final class LitematicaInventoriesClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { PlacementInventories.shutdown(); TrackedStorageStore.awaitWrites(); SessionInventoryCache.shutdown(); });
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h,c) -> {PlacementInventories.flush();StorageLocator.reset();ContainerRecorder.disconnected();SessionInventoryCache.flush();TrackedStorageStore.flush();});
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            SchematicCardPreloader.tick(client);
             SessionInventoryCache.tick();
             TrackedStorageStore.tick(client);
             ResourceAccounting.tick(client);
@@ -54,7 +55,7 @@ public final class LitematicaInventoriesClient implements ClientModInitializer {
                 client.setScreenAndShow(new net.minecraft.client.gui.screens.ConfirmScreen(yes->{if(yes)SessionInventoryCache.clearWorld();client.setScreenAndShow(previous);},net.minecraft.network.chat.Component.translatable("storage.clear.confirm.title"),net.minecraft.network.chat.Component.translatable("storage.clear.world.confirm")));
             }
             while (OPEN_SETTINGS.consumeClick()) {
-                var settings=new SettingsScreen(null); // Capture the container clear scope before closing it.
+                var settings=new SettingsScreen(null);
                 if(client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> && client.player!=null)client.player.closeContainer();
                 client.setScreenAndShow(settings);
             }

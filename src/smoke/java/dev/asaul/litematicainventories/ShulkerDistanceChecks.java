@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
-/** Real server menu and player teleport; no fake empty-chunk fixtures. */
+// Real server menu and player teleport; no fake empty-chunk fixtures.
 public final class ShulkerDistanceChecks {
     private static int stage,ticks;
     private static BlockPos pos;

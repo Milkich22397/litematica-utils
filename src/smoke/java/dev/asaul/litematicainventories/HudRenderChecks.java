@@ -7,7 +7,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import java.util.*;
 
-/** Exercises the actual transformed native renderer, including its width and draw passes. */
+// Exercises the actual transformed native renderer, including its width and draw passes.
 public final class HudRenderChecks extends Screen {
     public final MaterialListBase list;
     public final Probe hud;

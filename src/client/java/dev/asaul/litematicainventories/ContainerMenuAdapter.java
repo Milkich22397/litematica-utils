@@ -8,7 +8,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import java.util.*;
 
-/** Vanilla menus only. Menu id, logical slot and backing container index are distinct. */
 public record ContainerMenuAdapter(List<Slot> slots, List<BlockPos> halves, int halfSize) {
     public static int size(BlockState s) {
         Block b=s.getBlock();
@@ -24,8 +23,7 @@ public record ContainerMenuAdapter(List<Slot> slots, List<BlockPos> halves, int 
         return false;
     }
     public static ContainerMenuAdapter create(AbstractContainerMenu menu,BlockPos pos,BlockState state) {
-        // InventoryMenu has no MenuType; custom menus may also deliberately reject getType().
-        // Accept exact vanilla implementations before asking for their registered type.
+        // У InventoryMenu нет MenuType. Пользовательские меню тоже могут отклонять вызов getType()
         if(!supportedMenu(menu))return null;
         int count=state.is(Blocks.ENDER_CHEST)?27:size(state); if(count==0) return null;
         MenuType<?> type=menu.getType(); Block b=state.getBlock();
@@ -34,7 +32,7 @@ public record ContainerMenuAdapter(List<Slot> slots, List<BlockPos> halves, int 
         if(type!=expected) return null;
         List<Slot> slots=menu.slots.stream().filter(s->!(s.container instanceof Inventory)).toList();
         if(slots.size()!=count*(dbl?2:1)) return null;
-        // All supported vanilla menus use one backing container in logical order.
+        // Во всех поддерживаемых меню ячейки хранилища идут по порядку и принадлежат одному контейнеру
         for(int i=0;i<slots.size();i++) if(slots.get(i).getContainerSlot()!=i || slots.get(i).container!=slots.get(0).container) return null;
         if(!dbl) return new ContainerMenuAdapter(slots,List.of(pos.immutable()),count);
         BlockPos other=ChestBlock.getConnectedBlockPos(pos,state);
@@ -45,7 +43,7 @@ public record ContainerMenuAdapter(List<Slot> slots, List<BlockPos> halves, int 
         Class<?> type=menu.getClass();
         return type==ChestMenu.class||type==FurnaceMenu.class||type==BlastFurnaceMenu.class||type==SmokerMenu.class||type==HopperMenu.class||type==BrewingStandMenu.class||type==DispenserMenu.class||type==ShulkerBoxMenu.class;
     }
-    /** Lit/enabled/bottle properties describe contents or redstone, not storage identity. */
+    // Горение печи, состояние воронки могут меняться у одного и того же хранилища
     public static String identityState(BlockState state) {
         String block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
         return state.getBlock() instanceof ChestBlock?block+"/"+state.getValue(ChestBlock.TYPE)+"/"+state.getValue(ChestBlock.FACING):block;

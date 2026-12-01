@@ -18,7 +18,7 @@ public final class SchematicInventoryResolver {
         BlockPos end=PositionUtils.getRelativeEndPositionFromAreaSize(s.getAreaSize(region));
         return PositionUtils.getMinCorner(BlockPos.ZERO,end);
     }
-    /** Mirrors LitematicaSchematic.placeBlocksToWorld: global then subregion, relative to signed corner. */
+    // Повторяем порядок из LitematicaSchematic.placeBlocksToWorld: сначала преобразование всей схемы, затем подобласти относительно угла с направленея координат
     public static BlockPos world(SchematicPlacement p,String region,BlockPos local) {
         var sub=p.getRelativeSubRegionPlacement(region);
         return PositionUtils.getTransformedPlacementPosition(local.offset(minOffset(p.getSchematic(),region)),p,sub)
@@ -75,7 +75,7 @@ public final class SchematicInventoryResolver {
     public record Resolution(SchematicPlacement placement, List<Expected> halves, String status) {}
     public static Resolution resolve(ContainerRecorder.Opening o) {
         var manager=DataManager.getSchematicPlacementManager(); var selected=manager.getSelectedSchematicPlacement();
-        // Explicit selection wins in the original behavior, so avoid decoding every other placement.
+        // Явно выбранное размещение имеет приоритет, поэтому остальные размещения можно не декодировать
         Resolution chosen=null;
         if(selected!=null&&selected.isEnabled()){chosen=resolvePlacement(o,selected);if(chosen!=null)return chosen;}
         for(var p:manager.getAllSchematicsPlacements()){

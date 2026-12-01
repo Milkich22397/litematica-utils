@@ -1,6 +1,6 @@
 package dev.asaul.litematicainventories;
 import java.util.*;
-/** Pure logic, independent of Minecraft and mutable stacks. */
+// Логика сравнения работает независимо от Minecraft и изменяемых стопок предметов
 public final class ComparisonEngine {
     public record Amount<K>(K key,long count) {}
     public record Totals(long expected,long actual,long missing,long extra) {}

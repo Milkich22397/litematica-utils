@@ -4,7 +4,7 @@ import fi.dy.masa.malilib.util.data.tag.CompoundData;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-/** Preserve our root namespace across reads and writes without interfering with vanilla Items. */
+// При чтении и записи сохраняем раздел данных мода. В штатный тег Items не лезем
 @Mixin(value=LitematicaSchematic.class,remap=false)
 public abstract class SchematicMetadataMixin {
     @Unique private CompoundData storage$metadata=new CompoundData();

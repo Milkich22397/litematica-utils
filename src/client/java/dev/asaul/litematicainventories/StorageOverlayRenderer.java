@@ -6,7 +6,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
 import java.util.*;
 
-/** Resolve/deserialize at most twice per second; slot drawing only uses prepared values. */
+// Подбираем и декодируем данные не чаще двух раз в секунду. При отрисовке ячеек используем готовые значения
 public final class StorageOverlayRenderer {
     private static ContainerRecorder.Opening opening;
     private static SchematicInventoryResolver.Resolution resolution;

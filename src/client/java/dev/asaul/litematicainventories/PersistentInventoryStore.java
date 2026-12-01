@@ -6,7 +6,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.slf4j.LoggerFactory;
 
-/** One ordered writer, detached NBT only. Never touches client registries off thread. */
+// Записываем копии нбт по очереди. Клиентские реестры доступны только из клиентского потока
 public final class PersistentInventoryStore {
     private static final ScheduledExecutorService IO = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r,"StoragePreview-cache"); t.setDaemon(true); return t; });
     private static ScheduledFuture<?> pending;
@@ -26,9 +26,10 @@ public final class PersistentInventoryStore {
                 for (Tag raw : root.getListOrEmpty("Entries")) {
                     if (!(raw instanceof CompoundTag e)) throw new IllegalArgumentException("Invalid entry");
                     int slots = e.getIntOr("Size",0);
-                    if (slots < 1 || slots > 54 || !e.getCompoundOrEmpty("Data").contains("Items")) throw new IllegalArgumentException("Invalid inventory");
+                    CompoundTag data = e.getCompoundOrEmpty("Data");
+                    if (slots < 1 || slots > 54 || !data.contains("Items")) throw new IllegalArgumentException("Invalid inventory");
                     CacheKey key = new CacheKey(e.getStringOr("World",""),e.getStringOr("Dimension",""),BlockPos.of(e.getLongOr("Pos",0)));
-                    result.put(key, new ContainerSnapshot(e.getStringOr("Block",""),e.getStringOr("State",""),slots,e.getLongOr("Observed",0),e.getIntOr("DataVersion",0),e.getCompoundOrEmpty("Data")));
+                    result.put(key, decodeSnapshot(e, slots, data));
                     if (result.size() > 200000) throw new IllegalArgumentException("Cache entry limit");
                 }
                 primaryValid = p.equals(FILE);
@@ -37,6 +38,10 @@ public final class PersistentInventoryStore {
             } catch (Exception ex) { error = "Cannot read cache: " + ex.getMessage(); LoggerFactory.getLogger("StoragePreview").error("Cache read failed: {}",p,ex); }
         }
         return new HashMap<>();
+    }
+    static ContainerSnapshot decodeSnapshot(CompoundTag entry, int slots, CompoundTag data) {
+        return new ContainerSnapshot(entry.getStringOr("Block", ""), entry.getStringOr("State", ""), slots,
+                entry.getLongOr("Observed", 0), entry.getIntOr("DataVersion", 0), data);
     }
     public static CompoundTag encode(Map<CacheKey,ContainerSnapshot> cache) {
         CompoundTag root = new CompoundTag(); root.putInt("Schema",1); ListTag entries = new ListTag();
@@ -55,7 +60,6 @@ public final class PersistentInventoryStore {
             NbtIo.writeCompressed(tag,temp);
             try (var channel = java.nio.channels.FileChannel.open(temp,StandardOpenOption.WRITE)) { channel.force(true); }
             replace(temp,FILE); primaryValid=true;
-            // Mirror the successful generation: a clear must not resurrect deleted data via backup.
             Path bt=FILE.resolveSibling("backup.tmp"); Files.copy(FILE,bt,StandardCopyOption.REPLACE_EXISTING); replace(bt,FILE.resolveSibling("containers.nbt.bak"));
             error="";
         } catch (Exception ex) { writeFailed.set(true);error="Cache write failed: "+ex.getMessage(); LoggerFactory.getLogger("StoragePreview").error(error,ex); }

@@ -10,7 +10,7 @@ import fi.dy.masa.litematica.materials.*;
 import java.nio.file.*;
 import java.util.*;
 
-/** Testmod only: fixtures are confined to the generated integrated test world. */
+// Testmod only: fixtures are confined to the generated integrated test world.
 public final class TrackedResourceChecks {
     private static int checks;
     private static void check(boolean ok,String text){checks++;if(!ok)throw new AssertionError(text);}

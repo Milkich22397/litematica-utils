@@ -9,7 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import fi.dy.masa.malilib.config.HudAlignment;
 import java.util.List;
 
-/** Keep the native HUD layout, but use the same remaining counts as the material table. */
+// Раскладка HUD штатная, остатки те же, что в таблице материалов
 @Mixin(value=MaterialListHudRenderer.class,remap=false)
 public abstract class ResourceMaterialHudMixin {
     @Shadow @Final protected MaterialListBase materialList;
@@ -27,8 +27,8 @@ public abstract class ResourceMaterialHudMixin {
         return ResourceAccounting.combined()?ResourceAccounting.hudEntries(list):list.getMaterialsMissingOnly(refresh);
     }
 
-    // The native renderer computes (missing - available) * multiplier in two passes.
-    // Combined mode already includes the multiplier and available stock in remaining().
+    // Штатный HUD считает (missing - available) * multiplier за два прохода
+    // remaining() уже учитывает запасы и множитель. Второй раз умножать не надо
     @Redirect(method="render",at=@At(value="INVOKE",target="Lfi/dy/masa/litematica/materials/MaterialListBase;getMultiplier()I"))
     private int storages$multiplier(MaterialListBase list){return ResourceAccounting.combined()?1:list.getMultiplier();}
 

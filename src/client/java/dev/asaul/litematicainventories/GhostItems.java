@@ -4,7 +4,7 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-/** Extraction and atlas preparation run on the client thread. Weak keys expire with the frame. */
+// Подготовка данных и атласа идёт в клиентском потоке
 public final class GhostItems {
     public static boolean extracting;
     private static final Set<GuiItemRenderState> ghosts=Collections.newSetFromMap(new WeakHashMap<>());

@@ -1,5 +1,7 @@
 package dev.asaul.litematicainventories;
+import dev.asaul.litematicainventories.mixin.ResourceMaterialListAccess;
 import fi.dy.masa.litematica.materials.*;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.malilib.util.data.ItemType;
 import net.minecraft.client.Minecraft;
@@ -7,22 +9,21 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import java.util.*;
 
-/** Display-only resource totals. Never changes MaterialListEntry or placement/Easy Place state. */
+// Итоги ресурсов используются только для отображения. MaterialListEntry сохраняют своё состояние
 public final class ResourceAccounting {
-    private static final Map<ItemType,Long> tracked=new HashMap<>();
+    private static final GroupedCounts tracked=new GroupedCounts(), personal=new GroupedCounts();
     private static Map<ItemType,Long> inventory=Map.of(),playerItems=Map.of(),nativeEnderItems=Map.of();
-    private static final Map<String,Map<ItemType,Long>> grouped=new HashMap<>(),personalGroups=new HashMap<>();
-    private static final Map<ItemType,Long> personalItems=new HashMap<>();
     private static Object inventoryOwner,lastEnderCache;
     private static List<ItemStack> inventorySnapshot=List.of();
     private static boolean lastUseEnder,lastCombined;
-    private record View(long generation,long revision,String selection,List<MaterialListEntry> source,List<MaterialListEntry> hud,Progress progress){}
-    // Values deliberately do not hold the list/key or a MaterialListSorter referencing it.
+    private record View(long generation,long revision,Set<String> selection,List<MaterialListEntry> source,List<MaterialListEntry> hud,Progress progress){}
+    // Значения хеша не должны удерживать список-ключ напрямую или через MaterialListSorter.
     private static final Map<MaterialListBase,View> views=new WeakHashMap<>();
-    private record Counted(TrackedStorageStore.Entry entry,it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap<ItemType> counts){}
+    private record Counted(TrackedStorageStore.Entry entry,Object2IntOpenHashMap<ItemType> counts){}
     private static final Map<TrackedStorageStore.Key,Counted> decoded=new HashMap<>();
     private static long generation;
     public static long generation(){return generation;}
+    static void groupsChanged(){generation++;}
     private static long ledgerRevision=-1;
     private static String context="",currentServer="";
     private static Object registries;
@@ -31,27 +32,27 @@ public final class ResourceAccounting {
     public static void tick(Minecraft c){
         boolean mode=combined();if(mode!=lastCombined){lastCombined=mode;generation++;}
         if(c.level==null||c.player==null){
-            if(!tracked.isEmpty()||!inventory.isEmpty())generation++;
-            tracked.clear();grouped.clear();personalGroups.clear();personalItems.clear();playerItems=Map.of();nativeEnderItems=Map.of();inventory=Map.of();decoded.clear();views.clear();ledgerRevision=-1;inventoryOwner=null;inventorySnapshot=List.of();lastEnderCache=null;registries=null;context="";currentServer="";ownEnder=false;return;
+            if(!tracked.total.isEmpty()||!inventory.isEmpty())generation++;
+            tracked.clear();personal.clear();playerItems=Map.of();nativeEnderItems=Map.of();inventory=Map.of();decoded.clear();views.clear();ledgerRevision=-1;inventoryOwner=null;inventorySnapshot=List.of();lastEnderCache=null;registries=null;context="";currentServer="";ownEnder=false;return;
         }
         currentServer=SessionContext.serverId(c);String key=currentServer+"|"+c.player.getUUID();
         long revision=TrackedStorageStore.revision();
         if(revision!=ledgerRevision||!context.equals(key)||registries!=c.level.registryAccess()){
             if(!context.equals(key)||registries!=c.level.registryAccess())decoded.clear();
-            context=key;registries=c.level.registryAccess();tracked.clear();grouped.clear();personalGroups.clear();personalItems.clear();ownEnder=false;var retained=new HashSet<TrackedStorageStore.Key>();
+            context=key;registries=c.level.registryAccess();tracked.clear();personal.clear();ownEnder=false;var retained=new HashSet<TrackedStorageStore.Key>();
             String server=currentServer;String player=c.player.getUUID().toString();
             for(var e:TrackedStorageStore.snapshot())if(TrackedStorageStore.current(e,server,player)){
                 try{
                     retained.add(e.key());var old=decoded.get(e.key());
                     if(old==null||old.entry()!=e){var items=InventoryData.decode(e.data(),e.size(),c.level.registryAccess());old=new Counted(e,MaterialListUtils.getInventoryItemCounts(new SimpleContainer(items.toArray(ItemStack[]::new))));decoded.put(e.key(),old);}
-                    add(tracked,old.counts());add(grouped.computeIfAbsent(e.group(),g->new HashMap<>()),old.counts());
-                    if(e.personal()){add(personalItems,old.counts());add(personalGroups.computeIfAbsent(e.group(),g->new HashMap<>()),old.counts());}
+                    tracked.add(e.group(),old.counts());
+                    if(e.personal())personal.add(e.group(),old.counts());
                     ownEnder|=e.personal();
                 }catch(RuntimeException ex){org.slf4j.LoggerFactory.getLogger("StoragesPlus").error("Cannot count tracked inventory {} (excluded)",e.key(),ex);}
             }
             decoded.keySet().retainAll(retained);ledgerRevision=revision;generation++;
         }
-        // Comparing 41 client slots is cheap; unpacking shulker/bundle contents every tick is not.
+        // Сравнение 41 ячейки клиента требует меньше работы, чем распаковка шалкеров и мешков каждый тик. Ахуеть
         var source=c.player.getInventory();
         var tracker=fi.dy.masa.malilib.registry.Registry.ENTITY_DATA_REGISTRY.chestTracker();
         var ender=tracker==null?null:tracker.getEnderCache();
@@ -68,32 +69,62 @@ public final class ResourceAccounting {
             lastEnderCache=ender;lastUseEnder=useEnder;
         }
     }
-    private static void add(Map<ItemType,Long> to,it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap<ItemType> values){values.object2IntEntrySet().forEach(e->to.merge(e.getKey(),(long)e.getIntValue(),Long::sum));}
-    public static long stored(ItemStack stack){return tracked.getOrDefault(new ItemType(stack,true,false),0L);}
+    private static void add(Map<ItemType,Long> to,Object2IntOpenHashMap<ItemType> values){values.object2IntEntrySet().forEach(e->to.merge(e.getKey(),(long)e.getIntValue(),Long::sum));}
+    public static long stored(ItemStack stack){return tracked.total.getOrDefault(new ItemType(stack,true,false),0L);}
     private static MaterialListBase activeList(){return fi.dy.masa.litematica.data.DataManager.getMaterialList();}
-    private static Map<ItemType,Long> selected(Map<String,Map<ItemType,Long>> groups,Map<ItemType,Long> all,String selection){return selection.equals(StorageGroups.ALL)?all:groups.getOrDefault(selection,Map.of());}
+    private static final class GroupedCounts {
+        final Map<ItemType,Long> total = new HashMap<>();
+        private final Map<String,Map<ItemType,Long>> byGroup = new HashMap<>();
+
+        void clear() {
+            total.clear();
+            byGroup.clear();
+        }
+
+        void add(String group, Object2IntOpenHashMap<ItemType> counts) {
+            ResourceAccounting.add(total, counts);
+            ResourceAccounting.add(byGroup.computeIfAbsent(group, g -> new HashMap<>()), counts);
+        }
+
+        long get(ItemType key, Set<String> selection) {
+            if(selection.contains(StorageGroups.ALL)) return total.getOrDefault(key,0L);
+            long count = 0;
+            for(String group : selection) count += byGroup.getOrDefault(group,Map.of()).getOrDefault(key,0L);
+            return count;
+        }
+    }
+
     public static long available(ItemStack stack){return available(stack,activeList());}
-    public static long available(ItemStack stack,MaterialListBase list){var key=new ItemType(stack,true,false);return inventory.getOrDefault(key,0L)+(combined()?selected(grouped,tracked,StorageGroups.selection(currentServer,list)).getOrDefault(key,0L):0);}
+    public static long available(ItemStack stack,MaterialListBase list){
+        return available(stack,combined()?StorageGroups.selectedGroups(currentServer,list):Set.of());
+    }
+
+    private static long available(ItemStack stack,Set<String> selection){
+        var key=new ItemType(stack,true,false);
+        return inventory.getOrDefault(key,0L)+tracked.get(key,selection);
+    }
+
     public static int displayed(MaterialListEntry entry){return displayed(entry,activeList());}
     public static int displayed(MaterialListEntry entry,MaterialListBase list){return combined()?(int)Math.min(Integer.MAX_VALUE,available(entry.getStack(),list)):entry.getCountAvailable();}
-    public static int displayWidthCount(MaterialListEntry row){var key=new ItemType(row.getStack(),true,false);return combined()?(int)Math.min(Integer.MAX_VALUE,inventory.getOrDefault(key,0L)+tracked.getOrDefault(key,0L)):row.getCountAvailable();}
+    public static int displayWidthCount(MaterialListEntry row){var key=new ItemType(row.getStack(),true,false);return combined()?(int)Math.min(Integer.MAX_VALUE,inventory.getOrDefault(key,0L)+tracked.total.getOrDefault(key,0L)):row.getCountAvailable();}
     public record Breakdown(long inventory,long ender,long storages){public long total(){return inventory+ender+storages;}}
     public static Breakdown breakdown(ItemStack stack,MaterialListBase list){
-        var key=new ItemType(stack,true,false);String selection=StorageGroups.selection(currentServer,list);
-        long stored=combined()?selected(grouped,tracked,selection).getOrDefault(key,0L):0;
-        long personal=combined()?selected(personalGroups,personalItems,selection).getOrDefault(key,0L):0;
-        return new Breakdown(playerItems.getOrDefault(key,0L),nativeEnderItems.getOrDefault(key,0L)+personal,Math.max(0,stored-personal));
+        var key=new ItemType(stack,true,false);var selection=StorageGroups.selectedGroups(currentServer,list);
+        long stored=combined()?tracked.get(key,selection):0;
+        long ender=combined()?personal.get(key,selection):0;
+        return new Breakdown(playerItems.getOrDefault(key,0L),nativeEnderItems.getOrDefault(key,0L)+ender,Math.max(0,stored-ender));
     }
     public static long required(MaterialListEntry entry,MaterialListBase list){return list.getMultiplier()==1?Math.max(0,entry.getCountMissing()):(long)entry.getCountTotal()*Math.max(1,list.getMultiplier());}
     public static int remaining(MaterialListEntry entry,MaterialListBase list){return (int)Math.min(Integer.MAX_VALUE,Math.max(0,required(entry,list)-available(entry.getStack(),list)));}
     private static View view(MaterialListBase list){
-        String selection=StorageGroups.selection(currentServer,list);long revision=((ResourceListRevision)list).storages$revision();var source=list.getMaterialsAll();
+        var selection=StorageGroups.selectedGroups(currentServer,list);long revision=((ResourceListRevision)list).storages$revision();var source=list.getMaterialsAll();
         var cached=views.get(list);if(cached!=null&&cached.generation()==generation&&cached.revision()==revision&&cached.source()==source&&cached.selection().equals(selection))return cached;
-        var ignored=((dev.asaul.litematicainventories.mixin.ResourceMaterialListAccess)list).storages$ignored();
+        var ignored=((ResourceMaterialListAccess)list).storages$ignored();
         var rows=new ArrayList<MaterialListEntry>();long required=0,collected=0;
+        var countedGroups=combined()?selection:Set.<String>of();
         for(var row:source){
             if(ignored.contains(row))continue;
-            long need=required(row,list),have=Math.max(0,available(row.getStack(),list));
+            long need=required(row,list),have=Math.max(0,available(row.getStack(),countedGroups));
             required+=need;collected+=Math.min(need,have);if(need>have)rows.add(row);
         }
         rows.sort(new MaterialListSorter(list));

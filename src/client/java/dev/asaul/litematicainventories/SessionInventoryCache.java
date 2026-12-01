@@ -51,7 +51,6 @@ public final class SessionInventoryCache {
         dirty(false);
     }
 
-    /** A reduced limit must not perform one full scan for every discarded observation. */
     private static boolean trim(){
         int excess=CACHE.size()-StorageSettings.INSTANCE.maxEntries;
         if(excess<=0)return false;

@@ -53,7 +53,7 @@ public abstract class ContainerScreenMixin extends Screen {
             if(event.button()==com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT&&storage$name.isMouseOver(event.x(),event.y())){storage$name.begin();storage$name.mouseClicked(event,doubleClick);setFocused(storage$name);ci.setReturnValue(true);return;}
             if(storage$name.isFocused())storage$name.finish(true);
         }
-        // Handle only our own rectangle before Chest Tracker's resize hit testing.
+        // Сначала проверяем свою кнопку, пока Chest Tracker не принял клик за изменение размера
         if(storage$tracking!=null&&storage$tracking.isMouseOver(event.x(),event.y())&&storage$tracking.mouseClicked(event,doubleClick)){
             storage$buttonPressed=true;setFocused(storage$tracking);setDragging(true);ci.setReturnValue(true);
         }

@@ -3,6 +3,7 @@ package dev.asaul.litematicainventories;
 import fi.dy.masa.malilib.gui.*;
 import fi.dy.masa.malilib.gui.button.ButtonGeneric;
 import fi.dy.masa.malilib.render.GuiContext;
+import fi.dy.masa.malilib.render.RenderUtils;
 import fi.dy.masa.litematica.materials.MaterialListBase;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.network.chat.Component;
@@ -16,7 +17,7 @@ public class TrackedStoragesScreen extends StorageDashboard {
     private TrackedStorageStore.Key selectedStorage;
     private int tableY,scroll,totalHeight;
     private final Set<String> collapsed=new HashSet<>();
-    private record Line(String group,TrackedStorageStore.Entry entry,int y,int height){}
+    private record Line(String group,TrackedStorageStore.Entry entry,int x,int y,int width,int height){}
     private List<Line> lines=List.of();
     private List<Line> visible=List.of();
     private final Map<String,Integer> groupSizes=new HashMap<>();
@@ -28,6 +29,8 @@ public class TrackedStoragesScreen extends StorageDashboard {
     private long rowsRevision=-1,groupsRevision=-1;
     private String rowsServer="",rowsPlayer="",rowsQuery="",rowsFilter="";
     private List<TrackedStorageStore.Entry> layoutRows;
+    private int layoutWidth;
+    private boolean layoutTiles;
     private record Content(TrackedStorageStore.Entry entry,Map<String,Long> names){}
     private final Map<TrackedStorageStore.Key,Content> contents=new HashMap<>();
     private Map<String,Long> contents(TrackedStorageStore.Entry e){
@@ -37,7 +40,7 @@ public class TrackedStoragesScreen extends StorageDashboard {
             var items=InventoryData.decode(e.data(),e.size(),mc.level.registryAccess());
             var counts=fi.dy.masa.litematica.materials.MaterialListUtils.getInventoryItemCounts(new net.minecraft.world.SimpleContainer(items.toArray(ItemStack[]::new)));
             counts.object2IntEntrySet().forEach(i->names.merge(i.getKey().getStack().getHoverName().getString(),(long)i.getIntValue(),Long::sum));
-        }catch(RuntimeException ignored){} // A malformed observation must not make the manager inaccessible.
+        }catch(RuntimeException ignored){} // Повреждённая запись не должна мешать открыть менеджер хранилищ.
         var result=Collections.unmodifiableMap(names);contents.put(e.key(),new Content(e,result));return result;
     }
     private String detail(TrackedStorageStore.Entry e){
@@ -49,15 +52,28 @@ public class TrackedStoragesScreen extends StorageDashboard {
     protected TrackedStoragesScreen(Screen parent,MaterialListBase list,int initialTab,List<CacheKey> keys){super(parent,list,initialTab,keys);}
     private int viewport(){return Math.max(38,height-tableY-40);}
     private void layout(){
-        if(layoutRows==rows){updateVisible();return;}
+        boolean tiles=StorageSettings.INSTANCE.tileInterface;
+        int listWidth=leftRight-16;
+        if(layoutRows==rows&&layoutWidth==listWidth&&layoutTiles==tiles){updateVisible();return;}
         var result=new ArrayList<Line>();int y=0;String server=StorageGroups.server();var grouped=rows.stream().collect(java.util.stream.Collectors.groupingBy(TrackedStorageStore.Entry::group));groupSizes.clear();
+        int gap=tiles?6:0;
+        int columns=tiles?Math.max(1,(listWidth+gap)/120):1;
+        int cardWidth=(listWidth-(columns-1)*gap)/columns;
+        int cardHeight=tiles?52:38;
         for(String id:StorageGroups.choices(server)){
             if(id.equals(StorageGroups.ALL)||!filter.equals(StorageGroups.ALL)&&!filter.equals(id))continue;
             var members=grouped.getOrDefault(id,List.of());groupSizes.put(id,members.size());
-            result.add(new Line(id,null,y,22));y+=22;
-            if(!collapsed.contains(id))for(var entry:members){result.add(new Line(id,entry,y,38));y+=38;}
+            result.add(new Line(id,null,8,y,listWidth,22));y+=22;
+            if(collapsed.contains(id)||members.isEmpty())continue;
+            if(tiles)y+=gap;
+            for(int index=0;index<members.size();index++){
+                int column=index%columns;
+                result.add(new Line(id,members.get(index),8+column*(cardWidth+gap),
+                        y+(index/columns)*(cardHeight+gap),cardWidth,cardHeight));
+            }
+            y+=((members.size()+columns-1)/columns)*(cardHeight+gap);
         }
-        lines=List.copyOf(result);layoutRows=rows;totalHeight=y;updateVisible();
+        lines=List.copyOf(result);layoutRows=rows;layoutWidth=listWidth;layoutTiles=tiles;totalHeight=y;updateVisible();
     }
     private void updateVisible(){
         scroll=Math.clamp(scroll,0,Math.max(0,totalHeight-viewport()));
@@ -67,7 +83,7 @@ public class TrackedStoragesScreen extends StorageDashboard {
         visible=lines.subList(low,end);
     }
     private List<Line> visibleLines(){return visible;}
-    private Line hit(double x,double y){if(x<8||x>leftRight-8||y<tableY||y>=tableY+viewport())return null;for(var l:visibleLines())if(y>=tableY+l.y()-scroll&&y<tableY+l.y()-scroll+l.height())return l;return null;}
+    private Line hit(double x,double y){if(x<8||x>leftRight-8||y<tableY||y>=tableY+viewport())return null;for(var l:visibleLines())if(x>=l.x()&&x<l.x()+l.width()&&y>=tableY+l.y()-scroll&&y<tableY+l.y()-scroll+l.height())return l;return null;}
     private void move(TrackedStorageStore.Key key,String group){var e=TrackedStorageStore.get(key);if(e!=null){TrackedStorageStore.edit(key,e.label(),group);ResourceAccounting.tick(mc);}}
 
     private ButtonGeneric button(int x,int y,int w,String text,Runnable action){var b=new ButtonGeneric(x,y,w,20,font.plainSubstrByWidth(text,Math.max(10,w-8)));addButton(b,(a,m)->action.run());return b;}
@@ -95,11 +111,12 @@ public class TrackedStoragesScreen extends StorageDashboard {
     }
     @Override protected void initStorages(){
         String server=StorageGroups.server();if(!StorageGroups.choices(server).contains(filter))filter=StorageGroups.ALL;int w=leftRight-16,col=(w-4)/2;
-        String selection=StorageGroups.selection(server,materialList);
+        String selection=StorageGroups.selection(server,null);
         button("filter",8,34,col,tr("storages.manager.filter",StorageGroups.name(server,filter)),()->{var ids=StorageGroups.choices(server);filter=ids.get((ids.indexOf(filter)+1)%ids.size());scroll=0;initGui();});
-        button("count",12+col,34,col,tr("storages.manager.count",StorageGroups.name(server,selection)),()->{var ids=StorageGroups.choices(server);String next=ids.get((ids.indexOf(StorageGroups.selection(server,materialList))+1)%ids.size());if(StorageGroups.bound(server,materialList))StorageGroups.bind(server,materialList,next);else StorageGroups.select(server,next);ResourceAccounting.tick(mc);initGui();}).setHoverStrings(tr("storages.manager.count.help"));
+        button("count",12+col,34,col,tr("storages.manager.count",StorageGroups.name(server,selection)),()->{var ids=StorageGroups.choices(server);String next=ids.get((ids.indexOf(StorageGroups.selection(server,null))+1)%ids.size());StorageGroups.select(server,next);initGui();}).setHoverStrings(tr("storages.manager.count.help"));
         button("storages.groups.manage",8,58,col,tr("storages.groups.manage"),()->mc.setScreenAndShow(new StorageGroupsScreen(this)));
-        var bind=button("binding",12+col,58,col,tr(StorageGroups.bound(server,materialList)?"storages.groups.unbind":"storages.groups.bind"),()->{if(StorageGroups.bound(server,materialList))StorageGroups.unbind(server,materialList);else StorageGroups.bind(server,materialList,StorageGroups.selection(server,materialList));initGui();});bind.setEnabled(StorageGroups.schematicId(materialList)!=null);bind.setHoverStrings(StorageGroups.schematicId(materialList)==null?tr("storages.groups.save_first"):tr("storages.groups.for",materialList.getName()));
+        button("binding",12+col,58,col,tr("storages.binding.title"),
+                ()->mc.setScreenAndShow(new SchematicGroupsScreen(this,StorageGroups.schematicFor(materialList))));
         tableY=84;refresh();
         var chosen=rows.stream().filter(e->e.key().equals(selectedStorage)).findFirst().orElse(rows.isEmpty()?null:rows.getFirst());
         if(chosen!=null)selectStorage(chosen);else {selectedStorage=null;describe("storage:none",tr("dashboard.info.title"),tr("dashboard.info.storage"));}
@@ -113,19 +130,33 @@ public class TrackedStoragesScreen extends StorageDashboard {
     @Override protected void drawStorageBackground(GuiContext g,int mx,int my){
         var over=hit(mx,my);
         for(var l:visibleLines()){int y=tableY+l.y()-scroll;
-            g.fill(8,y,leftRight-8,y+l.height()-1,l.entry()==null?InterfaceTheme.tone(0xB0202020):l.entry().key().equals(selectedStorage)?InterfaceTheme.tone(0xA0474747):InterfaceTheme.tone(0x80272727));
-            if(dragging&&over!=null&&over.group().equals(l.group()))g.fill(8,y,leftRight-8,y+l.height()-1,InterfaceTheme.tone(0x60656565));
+            boolean drop=dragging&&over!=null&&over.group().equals(l.group());
+            boolean selected=l.entry()!=null&&l.entry().key().equals(selectedStorage);
+            if(layoutTiles&&l.entry()!=null){
+                RenderUtils.drawOutlinedBox(g,l.x(),y,l.width(),l.height(),
+                        InterfaceTheme.tone(selected?0xD0353535:over==l?0xD02B2B2B:0xC0191919),
+                        InterfaceTheme.tone(drop||selected?0xFFC0C0C0:over==l?0xFF808080:0xFF484848));
+            }else{
+                g.fill(l.x(),y,l.x()+l.width(),y+l.height()-1,InterfaceTheme.tone(
+                        l.entry()==null?0xB0202020:selected?0xA0474747:0x80272727));
+                if(drop)g.fill(l.x(),y,l.x()+l.width(),y+l.height()-1,InterfaceTheme.tone(0x60656565));
+            }
         }
     }
     @Override protected void drawStorages(GuiContext g,int mx,int my,float dt){
-        int textWidth=Math.max(55,leftRight-50);var hovered=hit(mx,my);
+        var hovered=hit(mx,my);
         for(var l:visibleLines()){
             int y=tableY+l.y()-scroll;var e=l.entry();
             if(e==null){String label=(collapsed.contains(l.group())?"\u25B6 ":"\u25BC ")+StorageGroups.name(StorageGroups.server(),l.group())+" ("+groupSizes.getOrDefault(l.group(),0)+")";label=font.plainSubstrByWidth(label,leftRight-28);g.text(font,label,14,y+6,0xFFDDDDDD);int end=20+font.width(label);if(end<leftRight-14)g.fill(end,y+11,leftRight-14,y+12,InterfaceTheme.tone(0xFF777777));continue;}
-            g.item(icon(e),13,y+3);
-            g.text(font,font.plainSubstrByWidth(name(e),textWidth),33,y+3,e.valid()?0xFFFFFFFF:0xFF999999);
-            g.text(font,font.plainSubstrByWidth(detail(e),textWidth),33,y+14,0xFFAAAAAA);
-            g.text(font,font.plainSubstrByWidth(coordinates(e),leftRight-26),13,y+26,0xFFCCCCCC);
+            int inset=layoutTiles?8:5;
+            int x=l.x()+inset;
+            int titleY=y+(layoutTiles?11:3);
+            int titleWidth=l.width()-inset*2-20;
+            g.item(icon(e),x,layoutTiles?y+7:titleY);
+            g.text(font,font.plainSubstrByWidth(name(e),titleWidth),x+20,titleY,e.valid()?0xFFFFFFFF:0xFF999999);
+            g.text(font,font.plainSubstrByWidth(detail(e),layoutTiles?l.width()-inset*2:titleWidth),
+                    layoutTiles?x:x+20,y+(layoutTiles?27:14),0xFFAAAAAA);
+            g.text(font,font.plainSubstrByWidth(coordinates(e),l.width()-inset*2),x,y+(layoutTiles?39:26),0xFFCCCCCC);
             if(!dragging&&mx<leftRight&&hovered==l)g.getGuiGraphics().setTooltipForNextFrame(font,List.of(Component.literal(name(e)),Component.literal(coordinates(e)),Component.literal(StorageGroups.name(e.key().server(),e.group())),Component.translatable(e.valid()?"storages.manager.saved":"storages.manager.invalid"),Component.translatable("storages.groups.drag")),Optional.empty(),mx,my);
         }
         if(dragging&&pressedEntry!=null&&mx<leftRight-20){var e=TrackedStorageStore.get(pressedEntry);if(e!=null){g.fill(mx+8,my+8,Math.min(leftRight,mx+font.width(name(e))+22),my+24,InterfaceTheme.tone(0xDD101010));g.text(font,font.plainSubstrByWidth(name(e),Math.max(20,leftRight-mx-18)),mx+12,my+12,0xFFFFFFFF);}}
@@ -143,7 +174,8 @@ public class TrackedStoragesScreen extends StorageDashboard {
     @Override protected boolean storageRelease(net.minecraft.client.input.MouseButtonEvent event){
         if(pressedEntry!=null&&event.button()==com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT){var l=hit(event.x(),event.y());if(dragging&&l!=null)move(pressedEntry,l.group());pressedEntry=null;dragging=false;initGui();return true;}return false;
     }
-    @Override protected boolean storageScroll(double x,double y,double v){if(x<leftRight&&y>=tableY&&v!=0){scroll=Math.clamp(scroll+(v<0?38:-38),0,Math.max(0,totalHeight-viewport()));initGui();return true;}return false;}
+    @Override protected boolean storageScroll(double x,double y,double v){if(x<leftRight&&y>=tableY&&y<tableY+viewport()&&v!=0){int step=layoutTiles?58:38;scroll=Math.clamp(scroll+(v<0?step:-step),0,Math.max(0,totalHeight-viewport()));initGui();return true;}return false;}
     @Override protected void storageTick(){if(rowsRevision!=TrackedStorageStore.revision()||groupsRevision!=StorageGroups.revision()){initGui();return;}if(dragging&&(mouseY<tableY+14||mouseY>tableY+viewport()-14)){int old=scroll;scroll=Math.clamp(scroll+(mouseY<tableY+14?-8:8),0,Math.max(0,totalHeight-viewport()));if(old!=scroll)initGui();}}
     @Override protected void cancelDrag(){pressedEntry=null;dragging=false;}
 }
+//Я в Абсолютно шокирован

@@ -38,6 +38,10 @@ public final class StorageFeatureChecks {
             String server=StorageGroups.server(),a=StorageGroups.create(server,"Build A"),b=StorageGroups.create(server,"Build B");
             check(a!=null&&b!=null&&!a.equals(b),"create separate persistent groups");check(StorageGroups.create(server,"build a").equals(a),"duplicate group names reuse existing group");
             var pos=c.player.blockPosition().offset(4,0,5);var one=fixture(c,pos,320,false);var two=fixture(c,pos.offset(2,0,0),64,false);var ender=fixture(c,pos.offset(4,0,0),128,true);
+            String location=" "+pos.getX()+", "+pos.getY()+", "+pos.getZ();
+            String chestName=new ItemStack(Items.CHEST).getHoverName().getString();
+            check(StorageLocator.targetLabel(TrackedStorageStore.get(one.trackingKey)).getString().equals(chestName+location),
+                    "highlight overlay uses the localized chest name and coordinates only");
             TrackedStorageStore.edit(one.trackingKey,"Stone stock",a);TrackedStorageStore.edit(two.trackingKey,"Small chest",b);TrackedStorageStore.edit(ender.trackingKey,"Personal",b);
             StorageGroups.select(server,StorageGroups.ALL);ResourceAccounting.tick(c);var stone=new ItemStack(Items.STONE);check(ResourceAccounting.available(stone)==528,"all groups count inventory plus three storages");
             StorageGroups.select(server,a);check(ResourceAccounting.available(stone)==336,"group A excludes other storages including personal ender");
@@ -50,12 +54,21 @@ public final class StorageFeatureChecks {
             check(ResourceAccounting.progress(first).collected()==336&&ResourceAccounting.progress(second).collected()==208,"HUD and progress respect each schematic group");
             var reloaded=list("binding-a");check(StorageGroups.selection(server,reloaded).equals(a),"binding uses schematic file rather than runtime list identity");
             check(StorageGroups.selection(server+"-other",first).equals(StorageGroups.ALL),"group bindings isolated by world/profile");
+            var fileId=StorageGroups.schematicId(first);
+            StorageGroups.bindGroups(server,fileId,Set.of(a,b));
+            check(ResourceAccounting.available(stone,first)==528&&ResourceAccounting.progress(first).collected()==528
+                    &&ResourceAccounting.available(stone,second)==208,"multiple groups combine without affecting other schematics");
+            StorageGroups.restore(StorageGroups.encode());
+            check(StorageGroups.boundGroups(server,fileId).equals(Set.of(a,b)),"multiple groups survive ledger round trip");
+            StorageGroups.bind(server,first,a);
             TrackedStorageStore.observe(one,one.adapter.copyItems());check(TrackedStorageStore.get(one.trackingKey).label().equals("Stone stock")&&TrackedStorageStore.get(one.trackingKey).group().equals(a),"observation retains edited metadata");
             var encoded=TrackedStorageStore.encode(new LinkedHashMap<>(Map.of(one.trackingKey,TrackedStorageStore.get(one.trackingKey))));var decoded=TrackedStorageStore.decode(encoded).get(one.trackingKey);
             check(decoded.label().equals("Stone stock")&&decoded.group().equals(a),"labels and membership round trip");
             StorageGroups.restore(encoded.getCompoundOrEmpty("Organization"));check(StorageGroups.selection(server,first).equals(a),"group definitions and bindings round trip");
             TrackedStorageStore.awaitWrites();var disk=NbtIo.readCompressed(StorageSettings.DIRECTORY.resolve("tracked-storages.nbt"),NbtAccounter.create(32*1024*1024));check(disk.getCompoundOrEmpty("Organization").getListOrEmpty("Groups").size()>=2,"metadata written in atomic ledger");
             check(StorageLocator.show(TrackedStorageStore.get(one.trackingKey))&&StorageLocator.target().equals(one.trackingKey),"physical storage can be targeted for highlight");
+            check(StorageLocator.targetLabel(TrackedStorageStore.get(one.trackingKey)).getString().equals("Stone stock"+location),
+                    "highlight overlay uses the custom storage label when set");
             var shownField=StorageLocator.class.getDeclaredField("shownAt");shownField.setAccessible(true);var expiresField=StorageLocator.class.getDeclaredField("expires");expiresField.setAccessible(true);
             long shown=shownField.getLong(null),expires=expiresField.getLong(null);check(expires-shown==15_000_000_000L,"locator lifetime is fifteen seconds including fade-out");
             check(StorageLocator.opacity(shown)==0&&StorageLocator.opacity(shown+250_000_000L)==1&&StorageLocator.opacity(expires)==0,"opacity starts invisible, reaches full visibility, and is zero at timeout");

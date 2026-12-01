@@ -22,6 +22,11 @@ public final class MenuUpdateChecks {
         try{
             var gui=new SettingsScreen(null);c.setScreenAndShow(gui);check(gui.tab==0&&gui.railX>gui.leftRight&&gui.railWidth<gui.leftRight,"default storages tab with narrower sidebar");
             press(c,"tab.1");check(c.gui.screen()==gui&&gui.tab==1,"tabs retain one screen");
+            var colorLabel=gui.controls.get("interfaceColor.label");
+            var graphics=new fi.dy.masa.malilib.render.GuiContext(c,new net.minecraft.client.renderer.state.gui.GuiRenderState(),0,0);
+            gui.drawContents(graphics,colorLabel.getX()+2,colorLabel.getY()+2,0);
+            var hover=field(gui,StorageDashboard.class,"hoverHint");
+            check(hover!=null&&hover.toString().contains("interfaceColor"),"sidebar shows the setting hint on hover without clicking");
             input(c,"missingColor","12345678");check(StorageSettings.INSTANCE.missingColor==0x12345678,"inline color input updates preference");
             check(((String)field(gui,StorageDashboard.class,"infoBody")).contains("AARRGGBB"),"selected color explains format in sidebar");
             int countColor=StorageSettings.INSTANCE.countColor;press(c,"reset");check(StorageSettings.INSTANCE.missingColor==new StorageSettings().missingColor&&StorageSettings.INSTANCE.countColor==countColor,"reset only selected preference");

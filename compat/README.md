@@ -2,34 +2,38 @@
 
 The maintained implementation is `src/client/java`. Compatibility builds generate their Java sources under `build/compat-*/generated`; do not edit those generated files.
 
-The canonical 26.1–26.2 binary is compiled against 26.1:
+Minecraft 26.1.x and 26.2 use separate binaries because their GPU preview APIs differ:
 
 ```powershell
 .\gradlew.bat build '-Ptarget=26.1' --no-daemon
+.\gradlew.bat build '-Ptarget=26.2' --no-daemon
 ```
 
-Output: `build/compat-26.1/libs/litematica-utils-2.0.0+mc26.1-26.2.jar`.
+Outputs:
+
+- `build/compat-26.1/libs/litematica-utils-2.1.1+mc26.1.jar` for 26.1, 26.1.1 and 26.1.2.
+- `build/compat-26.2/libs/litematica-utils-2.1.1+mc26.2.jar` for 26.2.
 
 The normal build without `target` continues to produce the separate Minecraft 26.3 variant. Both variants use the same mod ID, settings, storage schema, logo and translations. Install only the variant matching the Minecraft version. Exact data-version checks still protect saved observations from being interpreted with a different game's registries.
 
 ## Adaptation
 
-`sources.gradle` adapts keyboard names, GLFW key polling, container-content stream names and the GUI blit constructor descriptors. Both 26.1 and 26.2 constructor descriptors are present in the common binary, with the normal required-injection check retained. `ClientScreenAccess` resolves the current-screen accessor once with a method handle, covering the move from `Minecraft.screen` to `Minecraft.gui.screen()`.
+`sources.gradle` adapts the shared GPU preview to each client's Blaze3D API. It also adapts keyboard names, GLFW key polling, container-content stream names and the GUI blit constructor descriptors. `ClientScreenAccess` resolves the current-screen accessor once with a method handle, covering the move from `Minecraft.screen` to `Minecraft.gui.screen()`.
 
 This avoids separate maintained copies of the mod. The test-only adapters under `compat/smoke` are not included in the distributable JAR.
 
 ## Binary integration tests
 
-After copying the canonical JAR to `build/ports`, run these sequentially. They use generated test worlds in `run-smoke`, never user saves.
+Run these sequentially against the two built JARs. They use generated test worlds in `run-smoke`.
 
 ```powershell
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1' '-PbinaryUnderTest=build/ports/litematica-utils-2.0.0+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.1' '-PbinaryUnderTest=build/ports/litematica-utils-2.0.0+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.2' '-PbinaryUnderTest=build/ports/litematica-utils-2.0.0+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.2' '-PbinaryUnderTest=build/ports/litematica-utils-2.0.0+mc26.1-26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.1.1+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.1' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.1.1+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.2' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.1.1+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.2' '-PbinaryUnderTest=build/compat-26.2/libs/litematica-utils-2.1.1+mc26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
 ```
 
-The `26.2` profile supplies that client's dependencies and test driver. It is not a second published binary. `binaryUnderTest` removes development client output from the runtime classpath; the test asserts the actual production class origin matches the specified JAR.
+`binaryUnderTest` removes development client output from the runtime classpath so the test can assert that production classes came from the specified JAR. The preview check reads back the GPU framebuffer and verifies that it contains visible geometry.
 
 | Minecraft | Fabric API | Litematica | MaLiLib | Mod Menu (optional) |
 | --- | --- | --- | --- | --- |

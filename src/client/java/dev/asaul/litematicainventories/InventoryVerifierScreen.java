@@ -5,7 +5,7 @@ import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Container contents tab reached from the native Schematic Verifier. */
+// Вкладка содержимого контейнеров в штатном окне проверки схемы. бебебе
 public final class InventoryVerifierScreen extends GuiBase {
     private final Screen previous;private final SchematicPlacement placement;private int page;
     public InventoryVerifierScreen(Screen previous,SchematicPlacement placement){this.previous=previous;this.placement=placement;setParent(previous);title=tr("verify.title");useTitleHierarchy=false;}

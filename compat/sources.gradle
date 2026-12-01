@@ -1,6 +1,35 @@
 def selectedTarget = project.property('target').toString()
+def adaptPreview = { String line ->
+    line = line.replace('com.mojang.renderpearl.api.', 'com.mojang.blaze3d.')
+        .replace('import com.mojang.blaze3d.GpuFormat;', 'import com.mojang.blaze3d.platform.CompareOp;')
+        .replace('RenderSystem.getCompiledPipeline(SOLID)', 'SOLID')
+        .replace('RenderSystem.getCompiledPipeline(TRANSLUCENT)', 'TRANSLUCENT')
+        .replace('pass.setUniform("BlockAtlas",', 'pass.bindTexture("BlockAtlas",')
+    if (selectedTarget == '26.2') {
+        return line.replace('import com.mojang.blaze3d.platform.CompareOp;', 'import com.mojang.blaze3d.GpuFormat;\nimport com.mojang.blaze3d.IndexType;\nimport com.mojang.blaze3d.PrimitiveTopology;\nimport com.mojang.blaze3d.platform.CompareOp;\nimport com.mojang.blaze3d.shaders.UniformType;')
+            .replace('.withUniform("BlockAtlas",UniformType.COMBINED_IMAGE_SAMPLER)', '.withSampler("BlockAtlas")')
+            .replace('GpuFormat.RGBA8_UNORM,GpuFormat.D32_FLOAT', 'true,GpuFormat.RGBA8_UNORM')
+    }
+    if (line.contains('.withBindGroupLayout(')) return '                .withSampler("BlockAtlas")'
+    if (line.contains('.withUniform("BlockAtlas",')) return ''
+    return line.replace('import java.util.Optional;', 'import java.util.OptionalInt;')
+        .replace('import org.joml.Vector4f;', 'import com.mojang.blaze3d.shaders.UniformType;\nimport com.mojang.blaze3d.vertex.VertexFormat;')
+        .replace('Vector4f BACKGROUND = new Vector4f(16/255f,18/255f,22/255f,1)', 'int BACKGROUND = 0xff101216')
+        .replace('.withVertexBinding(0,DefaultVertexFormat.POSITION_TEX_COLOR)', '.withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR,VertexFormat.Mode.QUADS)')
+        .replace('.withPrimitiveTopology(PrimitiveTopology.QUADS)', '')
+        .replace('getSequentialBuffer(PrimitiveTopology.QUADS)', 'getSequentialBuffer(VertexFormat.Mode.QUADS)')
+        .replace('GpuFormat.RGBA8_UNORM,GpuFormat.D32_FLOAT', 'true')
+        .replace('Optional.of(BACKGROUND)', 'OptionalInt.of(BACKGROUND)')
+        .replace('setVertexBuffer(0,solid.slice())', 'setVertexBuffer(0,solid)')
+        .replace('setVertexBuffer(0,translucent.slice())', 'setVertexBuffer(0,translucent)')
+        .replace('IndexType.INT', 'VertexFormat.IndexType.INT')
+        .replace('drawIndexed(model.faceCount(false)*6,1,0,0,0)', 'drawIndexed(0,0,model.faceCount(false)*6,1)')
+        .replace('drawIndexed(model.faceCount(true)*6,1,0,0,0)', 'drawIndexed(0,0,model.faceCount(true)*6,1)')
+}
 def adaptLine = { String line ->
     line = line.replace('InputConstants.Type.KEYBOARD', 'InputConstants.Type.KEYSYM')
+        .replace('InputConstants.grabMouse(window,', 'InputConstants.grabOrReleaseMouse(window, org.lwjgl.glfw.GLFW.GLFW_CURSOR_DISABLED,')
+        .replace('InputConstants.releaseMouse(window,', 'InputConstants.grabOrReleaseMouse(window, org.lwjgl.glfw.GLFW.GLFW_CURSOR_NORMAL,')
                .replace('.itemCopies()', '.allItemsCopyStream()')
                .replace('new DirectoryEntry(DirectoryEntryType.FILE, path, p.getFileName().toString(), "", false)', 'new DirectoryEntry(DirectoryEntryType.FILE, path, p.getFileName().toString(), "")')
                .replace('InputConstants.isKeyDown(', 'InputConstants.isKeyDown(Minecraft.getInstance().getWindow(),')
@@ -19,12 +48,25 @@ def adaptLine = { String line ->
     if (line.contains('.mouseHandler.onMove(')) line=line.replace('*scale,0,0)', '*scale)')
     line=line.replace('c.mouseHandler.onMove(', 'PortSmokeAccess.move(c.mouseHandler,')
     if(selectedTarget=='26.1')line=line.replace('.gameRenderer.mainRenderTarget()', '.getMainRenderTarget()').replace('WorldPresets::createTestWorldDimensions', 'WorldPresets::createFlatWorldDimensions')
+    if (line.contains('Class.forName("com.mojang.renderpearl.api.commands.CommandEncoder")') && selectedTarget == '26.2') {
+        return '   com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().submit();'
+    }
+    if (line.contains('var renderSystem=com.mojang.blaze3d.systems.RenderSystem.class;') ||
+        line.contains('var device=renderSystem.getMethod("getDevice")') ||
+        line.contains('Class.forName("com.mojang.renderpearl.api.')) return ''
+    if (line.contains('client.mouseHandler.onMove(')) {
+        line = line.replace('client.mouseHandler.onMove(', 'PortSmokeAccess.move(client.mouseHandler,')
+                   .replace(',100,0,0);', ',100);').replace(',100,20,0);', ',100);')
+    }
     return line
 }
 ['client', 'smoke'].each { name ->
     def generated = layout.buildDirectory.dir("generated/sources/${name}")
     def prepare = tasks.register("prepare${name.capitalize()}CompatibilitySources", Sync) {
-        from("src/${name}/java") { filter { line -> adaptLine(line) } }
+        from("src/${name}/java") { exclude '**/GpuSchematicPreview.java'; filter { line -> adaptLine(line) } }
+        if(name=='client') {
+            from('src/client/java') { include '**/GpuSchematicPreview.java'; filter { line -> adaptPreview(line) } }
+        }
         if(name=='smoke')from('compat/smoke')
         into(generated)
         filteringCharset = 'UTF-8'

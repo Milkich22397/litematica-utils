@@ -4,7 +4,6 @@ import java.lang.invoke.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
-/** Minecraft 26.1 stores the screen directly; 26.2+ exposes it through Gui. */
 public final class ClientScreenAccess {
     private static final MethodHandle GET = findGetter();
     private static MethodHandle findGetter(){
