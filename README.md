@@ -1,4 +1,39 @@
-# Litematica Utils 2.1.1 — Minecraft Java / Fabric
+# Litematica Utils 2.1.1
+
+**Litematica Utils** is a client-side add-on that extends Litematica’s tools for planning and building with schematics. It adds fullscreen 3D previews, slot-by-slot container comparisons, and storage tracking for material lists.
+
+## Fullscreen schematic previews
+
+Open a schematic in a fullscreen 3D viewer with Minecraft’s block models and textures. Rotate and zoom out to inspect the whole build, or switch to flight mode to look inside rooms and see how the details fit together. The schematic browser can generate thumbnails for files without a saved screenshot.
+
+## Container recording and comparison
+
+Record the contents of supported containers you open and save them in a `.litematic` file. This is useful when items are part of the build, such as a sorting system or a redstone machine with items in its hoppers.
+
+When you open a container with saved contents in the schematic, the add-on compares the inventories slot by slot. It highlights missing or extra items, item mismatches, and differences in quantity. Recorded contents can also be reviewed in Litematica’s Schematic Verifier.
+
+## Materials and storage tracking
+
+Mark containers to include their contents in Litematica’s material list and Info HUD. If a build needs 640 blocks and you have 192 in your inventory and 256 in marked storage, the remaining count is 192.
+
+The storage manager lets you name containers, organize them into groups, and search for items. You can link a group to a specific schematic and use **Locate** to briefly highlight a container in the world.
+
+Counts use the last contents received when you opened each container. Those records stay available after you leave the area or restart the game. Open a container again to refresh its contents.
+
+## Installation
+
+Install the add-on alongside **Fabric API**, **Litematica**, and **MaLiLib** on a client running **Fabric Loader** with Java 25.
+
+| Minecraft | JAR |
+| --- | --- |
+| 26.1, 26.1.1, 26.1.2 | `litematica-utils-2.1.1+mc26.1.jar` |
+| 26.2 | `litematica-utils-2.1.1+mc26.2.jar` |
+| 26.3 | `litematica-utils-2.1.1+mc26.3.jar` |
+
+See the [build instructions](BUILDING.md) and [26.1.x and 26.2 build profiles](compat/README.md) for building from source.
+
+<details>
+<summary>Описание на русском</summary>
 
 Обновление существующего Litematica Session Inventories / Storage Preview. Автор asaul, лицензия MIT. Сохранены запись содержимого в .litematic, цветной предпросмотр слотов, отдельный список содержимого схемы, F8–F10 и существующий кеш. Добавлен независимый постоянный учёт строительных ресурсов.
 
@@ -130,3 +165,5 @@ F8 — запись для схематик, F9 — очистка обычно�
 Откройте контейнер для получения синхронизированного наблюдения. Это работает независимо от записи схематики и учёта строительных ресурсов. Автоматического чтения закрытых контейнеров нет. Выгрузка чанка не обнуляет наблюдение; устаревшие/неподдерживаемые данные не принимаются за пустой инвентарь. При известных изменениях блока наблюдение сбрасывается.
 
 Временные данные сохраняются в config/litematicainventories/placement-inventories, отдельно для мира, измерения и UUID размещения. Перезапуск игры и временное выключение размещения их сохраняют. Удаление размещения схематики удаляет связанные наблюдения. После повторного добавления размещения контейнеры нужно осмотреть заново. База ресурсов и исходная схематика этим действием не удаляются.
+
+</details>
