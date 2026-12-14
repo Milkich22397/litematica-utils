@@ -1,6 +1,7 @@
 def selectedTarget = project.property('target').toString()
 def adaptPreview = { String line ->
     line = line.replace('com.mojang.renderpearl.api.', 'com.mojang.blaze3d.')
+        .replace('import com.mojang.blaze3d.commands.RenderPass;', 'import com.mojang.blaze3d.systems.RenderPass;')
         .replace('import com.mojang.blaze3d.GpuFormat;', 'import com.mojang.blaze3d.platform.CompareOp;')
         .replace('RenderSystem.getCompiledPipeline(SOLID)', 'SOLID')
         .replace('RenderSystem.getCompiledPipeline(TRANSLUCENT)', 'TRANSLUCENT')
@@ -23,10 +24,17 @@ def adaptPreview = { String line ->
         .replace('setVertexBuffer(0,solid.slice())', 'setVertexBuffer(0,solid)')
         .replace('setVertexBuffer(0,translucent.slice())', 'setVertexBuffer(0,translucent)')
         .replace('IndexType.INT', 'VertexFormat.IndexType.INT')
-        .replace('drawIndexed(model.faceCount(false)*6,1,0,0,0)', 'drawIndexed(0,0,model.faceCount(false)*6,1)')
-        .replace('drawIndexed(model.faceCount(true)*6,1,0,0,0)', 'drawIndexed(0,0,model.faceCount(true)*6,1)')
+        .replace('drawIndexed(count*6,1,start*6,0,0)', 'drawIndexed(0,start*6,count*6,1)')
+        .replace('drawIndexed((end - start)*6,1,start*6,0,0)', 'drawIndexed(0,start*6,(end - start)*6,1)')
 }
 def adaptLine = { String line ->
+    if (line.contains('import net.minecraft.client.renderer.texture.UvMapping;') ||
+        line.contains('if (!(uv instanceof TextureAtlasSprite sprite)) return;') ||
+        line.contains('VertexConsumer setUv3(')) return ''
+    line = line.replace('import com.mojang.renderpearl.api.textures.FilterMode;', 'import com.mojang.blaze3d.textures.FilterMode;')
+        .replace('UvMapping uv, int outline)', 'TextureAtlasSprite sprite, int outline, net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumble)')
+        .replace('        model.setupAnim(state);', '        if (sprite == null) return;\n        model.setupAnim(state);')
+        .replace('var shadeDirection = material.shadeDirectionOverride();', 'Direction shadeDirection = null;')
     line = line.replace('InputConstants.Type.KEYBOARD', 'InputConstants.Type.KEYSYM')
         .replace('InputConstants.grabMouse(window,', 'InputConstants.grabOrReleaseMouse(window, org.lwjgl.glfw.GLFW.GLFW_CURSOR_DISABLED,')
         .replace('InputConstants.releaseMouse(window,', 'InputConstants.grabOrReleaseMouse(window, org.lwjgl.glfw.GLFW.GLFW_CURSOR_NORMAL,')

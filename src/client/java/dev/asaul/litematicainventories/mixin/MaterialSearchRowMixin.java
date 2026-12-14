@@ -20,7 +20,6 @@ public abstract class MaterialSearchRowMixin extends WidgetListEntrySortable<Mat
     @Inject(method="render",at=@At("HEAD"))
     private void storages$searchButton(GuiContext context,int mx,int my,boolean selected,CallbackInfo ci){
         if(entry==null||storages$search!=null||!ChestTrackerSearch.canSearch())return;
-        // Ждём, пока Chest Tracker добавит свои кнопки в строку
         storages$search=subWidgets.stream().filter(w->w instanceof ButtonBase b&&((ButtonLabelAccess)b).storages$label().equals("Search")).map(w->(ButtonBase)w).findFirst().orElse(null);
         int left=x+width;
         for(var widget:subWidgets)if(widget instanceof ButtonBase&&widget!=storages$search)left=Math.min(left,widget.getX());
@@ -29,7 +28,6 @@ public abstract class MaterialSearchRowMixin extends WidgetListEntrySortable<Mat
             var button=new ResourceSearchButton(Math.max(x,left-22),y+1,Math.min(20,height-2));
             storages$search=addButton(button,(b,mouse)->ChestTrackerSearch.search(entry.getStack()));
         }else{
-            // Кнопка поиска уже есть? Используем её
             String label=Component.translatable("storage.chesttracker.search_button").getString();
             storages$search.setDisplayString(label);
             int labelWidth=net.minecraft.client.Minecraft.getInstance().font.width(label);

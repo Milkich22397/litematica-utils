@@ -2,7 +2,9 @@ package dev.asaul.litematicainventories;
 
 import dev.asaul.litematicainventories.RawMaterialsScreen.Node;
 import dev.asaul.litematicainventories.RawMaterialsScreen.Part;
+
 import fi.dy.masa.malilib.render.GuiContext;
+
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 
@@ -22,7 +24,7 @@ final class RecipeGraph {
     private static final int LAYOUT_SWEEPS = 6;
     private static final int MAX_SCORED_LINKS = 512;
     private static final int[] LINK_COLORS = {
-            0xC09DADB9, 0xC0ABB6A2, 0xC0B9AA96, 0xC0B3A3B5, 0xC098B4B1
+        0xC09DADB9, 0xC0ABB6A2, 0xC0B9AA96, 0xC0B3A3B5, 0xC098B4B1
     };
 
     private static final class Card {
@@ -64,8 +66,22 @@ final class RecipeGraph {
     private double dragX;
     private double dragY;
 
-    void rebuild(List<Node> roots, Set<Node> collapsed, Map<InventoryComparator.Key, Part> totals,
-                 Map<InventoryComparator.Key, Long> available, boolean missingOnly, int width, int height, Font font) {
+    private long rebuilds;
+
+    long rebuildCount() {
+        return rebuilds;
+    }
+
+    void rebuild(
+            List<Node> roots,
+            Set<Node> collapsed,
+            Map<InventoryComparator.Key, Part> totals,
+            Map<InventoryComparator.Key, Long> available,
+            boolean missingOnly,
+            int width,
+            int height,
+            Font font) {
+        rebuilds++;
         columns.clear();
         links.clear();
         var leaves = new LinkedHashMap<InventoryComparator.Key, Card>();
@@ -85,8 +101,13 @@ final class RecipeGraph {
         int graphHeight = (maxRows - 1) * ROW_STEP + CARD_HEIGHT;
         arrangeCards(maxRows);
         if (previousWidth == 0) {
-            zoom = Math.clamp(Math.min((double)(width - 2 * PADDING) / graphWidth,
-                    (double)(height - 2 * PADDING) / graphHeight), .55, 1.15);
+            zoom =
+                    Math.clamp(
+                            Math.min(
+                                    (double) (width - 2 * PADDING) / graphWidth,
+                                    (double) (height - 2 * PADDING) / graphHeight),
+                            .55,
+                            1.15);
             offsetX = Math.max(PADDING, (width - graphWidth * zoom) / 2);
             offsetY = Math.max(PADDING, (height - graphHeight * zoom) / 2);
         } else {
@@ -98,7 +119,6 @@ final class RecipeGraph {
     }
 
     private void arrangeCards(int maxRows) {
-        // Ниже связанных карточек переношу только позиции без связей
         columns.getFirst().sort(Comparator.comparing(card -> card.outputs.isEmpty()));
         for (var column : columns) {
             for (int row = 0; row < column.size(); row++) {
@@ -110,11 +130,10 @@ final class RecipeGraph {
         }
 
         if (links.size() < 2) return;
-        // Оцениваем прямые линии связей, и те которые проходят через несколько столбцов
-        // Для очень больших деревьев оцениваем равномерную выборку связей
         int sampleSize = Math.min(links.size(), MAX_SCORED_LINKS);
         var sample = new ArrayList<Link>(sampleSize);
-        for (int i = 0; i < sampleSize; i++) sample.add(links.get((int)((long)i * links.size() / sampleSize)));
+        for (int i = 0; i < sampleSize; i++)
+            sample.add(links.get((int) ((long) i * links.size() / sampleSize)));
         var best = columns.stream().map(List::copyOf).toList();
         int bestCrossings = countCrossings(sample);
         for (int pass = 0; pass < LAYOUT_SWEEPS && bestCrossings > 0; pass++) {
@@ -161,7 +180,8 @@ final class RecipeGraph {
             int end = first.output().x;
             for (int j = 0; j < i; j++) {
                 var second = sample.get(j);
-                if (first.ingredient() == second.ingredient() || first.output() == second.output()) continue;
+                if (first.ingredient() == second.ingredient() || first.output() == second.output())
+                    continue;
                 int overlapStart = Math.max(start, second.ingredient().x + cardWidth);
                 int overlapEnd = Math.min(end, second.output().x);
                 if (overlapStart >= overlapEnd) continue;
@@ -177,7 +197,7 @@ final class RecipeGraph {
         var input = link.ingredient();
         var output = link.output();
         int start = input.x + cardWidth;
-        return input.y + (output.y - input.y) * ((double)(x - start) / (output.x - start));
+        return input.y + (output.y - input.y) * ((double) (x - start) / (output.x - start));
     }
 
     private static int depth(Node node) {
@@ -186,9 +206,15 @@ final class RecipeGraph {
         return depth;
     }
 
-    private Card add(Node node, int column, Set<Node> collapsed, Map<InventoryComparator.Key, Part> totals,
-                     Map<InventoryComparator.Key, Long> available, boolean missingOnly,
-                     Map<InventoryComparator.Key, Card> leaves) {
+    private Card add(
+            Node node,
+            int column,
+            Set<Node> collapsed,
+            Map<InventoryComparator.Key, Part> totals,
+            Map<InventoryComparator.Key, Long> available,
+            boolean missingOnly,
+            Map<InventoryComparator.Key, Card> leaves) {
+        if (node.part().count() == 0) return null;
         boolean leaf = node.children().isEmpty();
         boolean folded = collapsed.contains(node);
         Part part = node.part();
@@ -228,9 +254,29 @@ final class RecipeGraph {
         return card;
     }
 
-    void render(GuiContext g, Font font, int left, int top, int width, int height, int mouseX, int mouseY) {
+    void updateCoverage(
+            Map<InventoryComparator.Key, Part> totals,
+            Map<InventoryComparator.Key, Long> available) {
+        for (var column : columns)
+            for (var card : column) {
+                if (card.node != null && !card.folded) continue;
+                var key = new InventoryComparator.Key(card.part.item());
+                card.covered = available.getOrDefault(key, 0L) >= totals.get(key).count();
+            }
+    }
+
+    void render(
+            GuiContext g,
+            Font font,
+            int left,
+            int top,
+            int width,
+            int height,
+            int mouseX,
+            int mouseY) {
         g.fill(left, top, left + width, top + height, InterfaceTheme.tone(0x8C0C0C0C));
-        boolean inside = mouseX >= left && mouseX < left + width && mouseY >= top && mouseY < top + height;
+        boolean inside =
+                mouseX >= left && mouseX < left + width && mouseY >= top && mouseY < top + height;
         Card hovered = inside && !dragged ? cardAt(mouseX - left, mouseY - top) : null;
         double minX = -offsetX / zoom;
         double maxX = (width - offsetX) / zoom;
@@ -238,7 +284,9 @@ final class RecipeGraph {
         double maxY = (height - offsetY) / zoom;
         g.enableScissor(left, top, left + width, top + height);
         var pose = g.pose();
-        pose.pushMatrix().translate((float)(left + offsetX), (float)(top + offsetY)).scale((float)zoom);
+        pose.pushMatrix()
+                .translate((float) (left + offsetX), (float) (top + offsetY))
+                .scale((float) zoom);
         try {
             for (var link : links) {
                 var input = link.ingredient();
@@ -247,12 +295,13 @@ final class RecipeGraph {
                 int x2 = output.x;
                 int y1 = input.y + CARD_HEIGHT / 2;
                 int y2 = output.y + CARD_HEIGHT / 2;
-                if (x2 < minX || x1 > maxX || Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY) continue;
-                pose.pushMatrix().translate(x1, y1).rotate((float)Math.atan2(y2 - y1, x2 - x1));
+                if (x2 < minX || x1 > maxX || Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY)
+                    continue;
+                pose.pushMatrix().translate(x1, y1).rotate((float) Math.atan2(y2 - y1, x2 - x1));
                 int color = input.linkColor;
                 if (input == hovered || output == hovered) color |= 0xFF000000;
                 else if (hovered != null) color = (color & 0x00FFFFFF) | 0x56000000;
-                g.fill(0, 0, (int)Math.ceil(Math.hypot(x2 - x1, y2 - y1)), 1, color);
+                g.fill(0, 0, (int) Math.ceil(Math.hypot(x2 - x1, y2 - y1)), 1, color);
                 pose.popMatrix();
             }
             g.nextStratum();
@@ -264,12 +313,28 @@ final class RecipeGraph {
                     int y = card.y;
                     if (y + CARD_HEIGHT < minY) continue;
                     if (y > maxY) break;
-                    g.fill(x, y, x + cardWidth, y + CARD_HEIGHT, InterfaceTheme.tone(card == hovered ? 0xFF404040 : 0xF8202020));
-                    int border = card.covered ? 0xFF68A76B : card.folded ? 0xFFD1AB64
-                            : card.node == null ? 0xFF666666 : InterfaceTheme.tone(0xFF999999);
+                    g.fill(
+                            x,
+                            y,
+                            x + cardWidth,
+                            y + CARD_HEIGHT,
+                            InterfaceTheme.tone(card == hovered ? 0xFF404040 : 0xF8202020));
+                    int border =
+                            card.covered
+                                    ? 0xFF68A76B
+                                    : card.folded
+                                            ? 0xFFD1AB64
+                                            : card.node == null
+                                                    ? 0xFF666666
+                                                    : InterfaceTheme.tone(0xFF999999);
                     g.outline(x, y, cardWidth, CARD_HEIGHT, border);
                     g.item(card.part.item(), x + 3, y + 3);
-                    g.text(font, card.quantity, x + 22, y + 7, card.covered ? 0xFF8EDF93 : 0xFFF2F2F2);
+                    g.text(
+                            font,
+                            card.quantity,
+                            x + 22,
+                            y + 7,
+                            card.covered ? 0xFF8EDF93 : 0xFFF2F2F2);
                 }
             }
         } finally {
@@ -278,20 +343,28 @@ final class RecipeGraph {
         }
         if (hovered != null) {
             var lines = new ArrayList<Component>();
-            lines.add(Component.literal(hovered.part.item().getHoverName().getString() + " " + hovered.quantity));
-            if (hovered.node != null) lines.add(Component.translatable(hovered.folded ? "raw.expand_hint" : "raw.fold_hint"));
-            g.getGuiGraphics().setTooltipForNextFrame(font, lines, Optional.empty(), mouseX, mouseY);
+            lines.add(
+                    Component.literal(
+                            hovered.part.item().getHoverName().getString()
+                                    + " "
+                                    + hovered.quantity));
+            if (hovered.node != null)
+                lines.add(
+                        Component.translatable(
+                                hovered.folded ? "raw.expand_hint" : "raw.fold_hint"));
+            g.getGuiGraphics()
+                    .setTooltipForNextFrame(font, lines, Optional.empty(), mouseX, mouseY);
         }
     }
 
     private Card cardAt(double x, double y) {
         double gx = (x - offsetX) / zoom;
         double gy = (y - offsetY) / zoom;
-        int col = (int)Math.floor(gx / (cardWidth + COLUMN_GAP));
+        int col = (int) Math.floor(gx / (cardWidth + COLUMN_GAP));
         if (col < 0 || col >= columns.size()) return null;
         var column = columns.get(col);
         if (column.isEmpty()) return null;
-        int row = (int)Math.floor((gy - column.getFirst().y) / ROW_STEP);
+        int row = (int) Math.floor((gy - column.getFirst().y) / ROW_STEP);
         if (row < 0 || row >= column.size()) return null;
         var card = column.get(row);
         return gx < card.x + cardWidth && gy < card.y + CARD_HEIGHT ? card : null;
@@ -309,7 +382,9 @@ final class RecipeGraph {
         zoom = next;
     }
 
-    boolean pressed() { return pressed; }
+    boolean pressed() {
+        return pressed;
+    }
 
     void press() {
         pressed = true;

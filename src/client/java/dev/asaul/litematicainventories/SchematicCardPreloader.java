@@ -1,7 +1,8 @@
 package dev.asaul.litematicainventories;
 
-import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.config.Configs;
+import fi.dy.masa.litematica.data.DataManager;
+
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 
@@ -14,9 +15,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-// Заранее заполняет общий кеш миниатюр браузера. Одновременно готовится не более одной миниатюры
 final class SchematicCardPreloader {
-    private static final boolean EXTERNAL_PREVIEWS = FabricLoader.getInstance().isModLoaded("schematicpreview");
+    private static final boolean EXTERNAL_PREVIEWS =
+            FabricLoader.getInstance().isModLoaded("schematicpreview");
     private static final int MAX_FILES = 128;
     private static final int MAX_DIRECTORIES = 128;
     private static final int RESCAN_TICKS = 20 * 90;
@@ -31,9 +32,12 @@ final class SchematicCardPreloader {
         if (EXTERNAL_PREVIEWS || client.level == null) return;
         Path directory;
         try {
-            directory = Configs.Generic.CUSTOM_SCHEMATIC_BASE_DIRECTORY_ENABLED.getBooleanValue()
-                    ? Path.of(Configs.Generic.CUSTOM_SCHEMATIC_BASE_DIRECTORY.getStringValue())
-                    : client.gameDirectory.toPath().resolve("schematics");
+            directory =
+                    Configs.Generic.CUSTOM_SCHEMATIC_BASE_DIRECTORY_ENABLED.getBooleanValue()
+                            ? Path.of(
+                                    Configs.Generic.CUSTOM_SCHEMATIC_BASE_DIRECTORY
+                                            .getStringValue())
+                            : client.gameDirectory.toPath().resolve("schematics");
         } catch (java.nio.file.InvalidPathException malformed) {
             return;
         }
@@ -66,7 +70,9 @@ final class SchematicCardPreloader {
                 if (recent != null) roots.add(recent.toAbsolutePath().normalize());
             }
         }
-        scan = CompletableFuture.supplyAsync(() -> findSchematics(roots)).exceptionally(error -> List.of());
+        scan =
+                CompletableFuture.supplyAsync(() -> findSchematics(roots))
+                        .exceptionally(error -> List.of());
         countdown = RESCAN_TICKS;
     }
 
@@ -80,16 +86,18 @@ final class SchematicCardPreloader {
             if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
             try (var entries = Files.newDirectoryStream(directory)) {
                 for (var entry : entries) {
-                    if (directories.size()<MAX_DIRECTORIES && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    if (directories.size() < MAX_DIRECTORIES
+                            && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                         if (directories.add(entry)) browse.addLast(entry);
                     } else if (isLitematic(entry.getFileName().toString())
                             && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
                         files.add(entry);
-                        if (files.size()==MAX_FILES) break;
+                        if (files.size() == MAX_FILES) break;
                     }
                 }
-            } catch (IOException | java.nio.file.DirectoryIteratorException | SecurityException ignored) {
-                // Если папка недоступна продолжаем проверять остальные
+            } catch (IOException
+                    | java.nio.file.DirectoryIteratorException
+                    | SecurityException ignored) {
             }
         }
         return List.copyOf(files);
@@ -97,7 +105,8 @@ final class SchematicCardPreloader {
 
     static boolean isLitematic(String name) {
         String extension = ".litematic";
-        return name.regionMatches(true, name.length()-extension.length(), extension, 0, extension.length());
+        return name.regionMatches(
+                true, name.length() - extension.length(), extension, 0, extension.length());
     }
 
     SchematicCardPreloader() {}

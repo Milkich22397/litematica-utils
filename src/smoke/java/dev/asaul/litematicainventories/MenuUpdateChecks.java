@@ -30,7 +30,12 @@ public final class MenuUpdateChecks {
             input(c,"missingColor","12345678");check(StorageSettings.INSTANCE.missingColor==0x12345678,"inline color input updates preference");
             check(((String)field(gui,StorageDashboard.class,"infoBody")).contains("AARRGGBB"),"selected color explains format in sidebar");
             int countColor=StorageSettings.INSTANCE.countColor;press(c,"reset");check(StorageSettings.INSTANCE.missingColor==new StorageSettings().missingColor&&StorageSettings.INSTANCE.countColor==countColor,"reset only selected preference");
+            String activeProfile=StorageSettings.INSTANCE.namespace;
+            input(c,"namespace","draft-only");
+            check(StorageSettings.INSTANCE.namespace.equals(activeProfile),"D07 draft does not redirect data operations");
+            var settingsPath=java.nio.file.Files.readAllBytes(StorageSettings.DIRECTORY.resolve("settings.json"));
             input(c,"missingColor","12345678");boolean recording=StorageSettings.INSTANCE.recording,overlay=StorageSettings.INSTANCE.overlay;press(c,"recording");press(c,"overlay");press(c,"cancel");
+            check(java.util.Arrays.equals(settingsPath,java.nio.file.Files.readAllBytes(StorageSettings.DIRECTORY.resolve("settings.json"))),"D06 cancel leaves settings bytes unchanged");
             check(c.gui.screen()==null&&new com.google.gson.Gson().toJson(StorageSettings.INSTANCE).equals(savedJson),"Cancel restores preference snapshot including recording and overlay");
             gui=new SettingsScreen(null);c.setScreenAndShow(gui);press(c,"tab.1");input(c,"missingColor","23456789");press(c,"done");check(c.gui.screen()==null&&StorageSettings.INSTANCE.missingColor==0x23456789,"Done commits preferences");
             var disk=new com.google.gson.Gson().fromJson(java.nio.file.Files.readString(StorageSettings.DIRECTORY.resolve("settings.json")),StorageSettings.class);check(disk.missingColor==0x23456789,"Done writes preference file");

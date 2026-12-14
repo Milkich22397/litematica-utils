@@ -6,10 +6,10 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -75,7 +75,6 @@ final class GpuSchematicPreview implements AutoCloseable {
                 buildingModel=null;
                 rendered=false;
             }
-            // Пока новая геометрия готовится к загрузке оставить доступным управление предыдущей сценой
             if (model==null) return true;
             if (model.modelSet()!=client.getModelManager().getBlockStateModelSet()) return false;
             if (target==null) {
@@ -122,7 +121,6 @@ final class GpuSchematicPreview implements AutoCloseable {
             float fov=2*(float)Math.atan(height/(1.7*Math.min(width,height)));
             projection.perspective(fov,(float)width/height,0.08f,Float.POSITIVE_INFINITY,true);
         }
-        var atlas=client.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
         var encoder=RenderSystem.getDevice().createCommandEncoder();
         try (var stack=MemoryStack.stackPush()) {
             var bytes=stack.malloc(64);
@@ -147,21 +145,42 @@ final class GpuSchematicPreview implements AutoCloseable {
             if (solid!=null) {
                 pass.setPipeline(RenderSystem.getCompiledPipeline(SOLID));
                 pass.setUniform("PreviewCamera",camera);
-                pass.setUniform("BlockAtlas",atlas.getTextureView(),atlas.getSampler());
                 pass.setVertexBuffer(0,solid.slice());
                 pass.setIndexBuffer(solidIndices,sequential.type());
-                pass.drawIndexed(model.faceCount(false)*6,1,0,0,0);
+                for (var batch : model.opaqueBatches()) {
+                    drawBatch(client,pass,batch.atlas(),batch.firstFace(),batch.faceCount());
+                }
             }
             if (translucent!=null) {
                 pass.setPipeline(RenderSystem.getCompiledPipeline(TRANSLUCENT));
                 pass.setUniform("PreviewCamera",camera);
-                pass.setUniform("BlockAtlas",atlas.getTextureView(),atlas.getSampler());
                 pass.setVertexBuffer(0,translucent.slice());
                 pass.setIndexBuffer(indices,IndexType.INT);
-                pass.drawIndexed(model.faceCount(true)*6,1,0,0,0);
+                drawTranslucentFaces(client,pass);
             }
         }
         rendered=true;
+    }
+
+    private void drawTranslucentFaces(Minecraft client, RenderPass pass) {
+        int count = model.faceCount(true);
+        for (int start = 0; start < count;) {
+            var atlasId = model.faceAtlas(true, (int) sorted[start]);
+            int end = start + 1;
+            while (end < count && atlasId.equals(model.faceAtlas(true, (int) sorted[end]))) {
+                end++;
+            }
+            var atlas = client.getTextureManager().getTexture(atlasId);
+            pass.setUniform("BlockAtlas",atlas.getTextureView(),RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+            pass.drawIndexed((end - start)*6,1,start*6,0,0);
+            start = end;
+        }
+    }
+
+    private static void drawBatch(Minecraft client, RenderPass pass, Identifier atlasId, int start, int count) {
+        var atlas = client.getTextureManager().getTexture(atlasId);
+        pass.setUniform("BlockAtlas",atlas.getTextureView(),RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+        pass.drawIndexed(count*6,1,start*6,0,0);
     }
 
     static boolean supported() { return true; }

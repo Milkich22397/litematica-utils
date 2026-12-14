@@ -1,5 +1,7 @@
 package dev.asaul.litematicainventories.mixin;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.asaul.litematicainventories.InterfaceTheme;
 import dev.asaul.litematicainventories.DirectoryCard;
 import dev.asaul.litematicainventories.OrbitPreviewInput;
@@ -10,7 +12,6 @@ import fi.dy.masa.malilib.gui.widgets.*;
 import fi.dy.masa.malilib.gui.widgets.WidgetFileBrowserBase.*;
 import fi.dy.masa.malilib.render.*;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -135,7 +136,9 @@ public abstract class DirectoryCardMixin implements DirectoryCard {
         }
         var texture = storages$thumbnails.storages$previews().get(path);
         if (texture == null) return false;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture.getLeft(), x, y, 0, 0, size, size, size, size);
+        var image = Minecraft.getInstance().getTextureManager().getTexture(texture.getLeft());
+        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        graphics.getGuiGraphics().blit(image.getTextureView(), sampler, x, y, x + size, y + size, 0, 1, 0, 1);
         return true;
     }
 

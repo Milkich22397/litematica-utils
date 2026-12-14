@@ -11,10 +11,25 @@ Minecraft 26.1.x and 26.2 use separate binaries because their GPU preview APIs d
 
 Outputs:
 
-- `build/compat-26.1/libs/litematica-utils-2.1.1+mc26.1.jar` for 26.1, 26.1.1 and 26.1.2.
-- `build/compat-26.2/libs/litematica-utils-2.1.1+mc26.2.jar` for 26.2.
+- `build/compat-26.1/libs/litematica-utils-2.2.2+mc26.1.jar` for 26.1, 26.1.1 and 26.1.2.
+- `build/compat-26.2/libs/litematica-utils-2.2.2+mc26.2.jar` for 26.2.
 
-The normal build without `target` continues to produce the separate Minecraft 26.3 variant. Both variants use the same mod ID, settings, storage schema, logo and translations. Install only the variant matching the Minecraft version. Exact data-version checks still protect saved observations from being interpreted with a different game's registries.
+The normal build without `target` produces the Minecraft 26.3 variant. All variants use the same mod ID, settings, storage schema, logo and translations. Install only the variant matching the Minecraft version. Exact data-version checks still protect saved observations from being interpreted with a different game's registries.
+
+## Minecraft 26.4
+
+The 26.4 profile uses JDK 25, Gradle 9.9.3, Loom 1.19.7, Fabric Loader 0.20.1 and Fabric API 0.169.2+26.4. Run it with Gradle 9.9.3 installed separately. The repository wrapper still targets the older profiles.
+
+Put the Fabric API JAR for 26.4 in `libs/26.4/`, and extract the JARs inside its `META-INF/jars/` to `libs/26.4/fabric-api-modules-0.169.2+26.4/`.
+
+Download [Litematica 0.30.0](https://modrinth.com/mod/litematica/version/HY9kZb7x) and [MaLiLib 0.31.0](https://modrinth.com/mod/malilib/version/gWgYWYFw) into `libs/26.4/`. Keep the original filenames listed in `compat/26.4.properties`.
+
+```powershell
+gradle build '-Ptarget=26.4' --no-daemon
+gradle '-Ptarget=26.4' '-PbinaryUnderTest=build/compat-26.4/libs/litematica-utils-2.2.2+mc26.4.jar' -PintegrationTests runSmoke --no-daemon
+```
+
+The test uses generated worlds under `run-smoke/26.4/`. The dependency JARs are installed separately alongside the add-on.
 
 ## Adaptation
 
@@ -27,10 +42,10 @@ This avoids separate maintained copies of the mod. The test-only adapters under 
 Run these sequentially against the two built JARs. They use generated test worlds in `run-smoke`.
 
 ```powershell
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.1.1+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.1' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.1.1+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.2' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.1.1+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
-.\gradlew.bat '-Ptarget=26.2' '-PbinaryUnderTest=build/compat-26.2/libs/litematica-utils-2.1.1+mc26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.2.2+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.1' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.2.2+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.1' '-PtestMinecraft=26.1.2' '-PbinaryUnderTest=build/compat-26.1/libs/litematica-utils-2.2.2+mc26.1.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
+.\gradlew.bat '-Ptarget=26.2' '-PbinaryUnderTest=build/compat-26.2/libs/litematica-utils-2.2.2+mc26.2.jar' -PintegrationTests -PwithModMenu runSmoke --no-daemon
 ```
 
 `binaryUnderTest` removes development client output from the runtime classpath so the test can assert that production classes came from the specified JAR. The preview check reads back the GPU framebuffer and verifies that it contains visible geometry.

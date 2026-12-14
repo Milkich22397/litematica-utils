@@ -7,7 +7,8 @@ layout(location = 1) in vec4 blockTint;
 layout(location = 0) out vec4 fragColor;
 
 void main() {
+    if (!gl_FrontFacing && blockTint.a < 0.5) discard;
     vec4 material = texture(BlockAtlas, blockUV);
     if (material.a < 0.05) discard;
-    fragColor = material * blockTint;
+    fragColor = material * vec4(blockTint.rgb, 1.0);
 }

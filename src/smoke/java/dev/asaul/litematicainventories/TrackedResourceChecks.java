@@ -14,7 +14,7 @@ import java.util.*;
 public final class TrackedResourceChecks {
     private static int checks;
     private static void check(boolean ok,String text){checks++;if(!ok)throw new AssertionError(text);}
-    private static ContainerRecorder.Opening chest(Minecraft c,BlockPos pos,int count){
+    static ContainerRecorder.Opening chest(Minecraft c,BlockPos pos,int count){
         var state=Blocks.CHEST.defaultBlockState();c.level.setBlock(pos,state,3);
         var menu=ChestMenu.threeRows(71,c.player.getInventory());fill(menu,count);
         var o=new ContainerRecorder.Opening(c.level,menu,ContainerMenuAdapter.create(menu,pos,state));o.synchronizedMenu=true;return o;

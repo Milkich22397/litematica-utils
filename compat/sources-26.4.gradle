@@ -1,0 +1,163 @@
+def adapt = { String line, String file ->
+    line = line.replace('net.minecraft.client.renderer.RenderPipelines', 'net.minecraft.client.gui.GuiPipeline')
+               .replace('GuiPipeline.GUI_TEXTURED', 'GuiPipeline.TEXTURED')
+               .replace('RenderPipelines.GUI_TEXTURED', 'GuiPipeline.TEXTURED')
+               .replace('Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;', 'Lnet/minecraft/client/gui/GuiPipeline;')
+               .replace('storage$name.visible', 'storage$name.isVisible()')
+    if (line.contains('addButton(')) {
+        line = line.replaceAll(/(->\s*)(?!\s*\{)((?:action\.run|initGui|onClose|(?:Minecraft\.getInstance\(\)|client)\.setScreenAndShow)\(.*?)(\);)/) {
+            all, arrow, call, ending -> "${arrow}{ ${call}; return true; }${ending}"
+        }
+        if (line.contains('->{') && line.contains(';}')) {
+            line = line.replaceFirst(/;\}\);/, ';return true;});')
+        }
+    }
+    if (file == 'RawMaterialsScreen.java' && line.trim() == 'updateHeaders();' && line.startsWith('                    ')) {
+        line += '\n                    return true;'
+    }
+    if (file == 'TileMainMenuMixin.java' && line.trim() == 'menu.initGui();') {
+        line += '\n            return true;'
+    }
+    line = line.replaceAll(/(drawTitle|drawScreenBackground|drawContents)\(GuiContext g,\s*int mx,\s*int my(?:,\s*float (\w+))?\)(\s*\{)(?!\})/) {
+        all, method, time, brace -> "${method}(GuiContext g)${brace}\n        int mx = g.mouseX(), my = g.mouseY();" +
+            (time ? "\n        float ${time} = g.getGuiGraphics().partialTicks();" : '')
+    }
+    line = line.replace('drawTitle(GuiContext g,int mx,int my,float dt){}', 'drawTitle(GuiContext g){}')
+               .replace('super.drawScreenBackground(g,mx,my)', 'super.drawScreenBackground(g)')
+               .replace('scrollbar.render(g, mx, my, delta, ', 'scrollbar.render(g, ')
+               .replace('scrollbar.render(g,mx,my,a,', 'scrollbar.render(g,')
+               .replace('extractWidgetRenderState(GuiGraphicsExtractor g,int mx,int my,float dt)', 'extractWidgetRenderState(GuiGraphicsExtractor g)')
+               .replace('super.extractWidgetRenderState(g,mx,my,dt)', 'super.extractWidgetRenderState(g)')
+               .replace('extractContents(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float delta)', 'extractContents(GuiGraphicsExtractor graphics)')
+               .replace('isHoveredOrFocused()', 'isHighlighted()')
+    if (file == 'StorageMaterialScreen.java') {
+        line = line.replace('render(GuiContext g,int mx,int my,boolean selected){', 'render(GuiContext g,boolean selected){\n            int mx = g.mouseX(), my = g.mouseY();')
+                   .replace('((dev.asaul.litematicainventories.mixin.GuiBaseButtonsAccess)(Object)this).storage$buttons().removeAll(searchButtons)', 'searchButtons.forEach(this::removeWidget)')
+    }
+    if (file == 'GuiBaseButtonsAccess.java') {
+        line = line.replace('@Accessor("buttons") List<ButtonBase> storage$buttons();',
+                '@Accessor("widgets") List<fi.dy.masa.malilib.gui.widgets.WidgetBase> storage$widgets();')
+    }
+    if (file == 'SchematicGridMixin.java') {
+        // MaLiLib 0.31 keeps persistent controls separate from the active rows.
+        line = line.replace('W extends WidgetListEntryBase<T>> {', 'W extends WidgetListEntryBase<T>> extends fi.dy.masa.malilib.gui.GuiBase {')
+                   .replace('listWidgets.clear()', 'widgets.removeAll(activeListWidgets); if (activeListWidgets.contains(focusedWidget)) clearFocusedWidget(); activeListWidgets.clear()')
+                   .replace('listWidgets.add(widget)', 'activeListWidgets.add(addWidget(widget))')
+                   .replace('listWidgets', 'activeListWidgets')
+    }
+    if (file == 'SmokeTests.java') {
+        line = line.replace('getDeclaredField("listWidgets")', 'getDeclaredField("activeListWidgets")')
+    }
+    line = line.replace('.storage$buttons()', '.storage$widgets().stream().filter(fi.dy.masa.malilib.gui.button.ButtonBase.class::isInstance).map(fi.dy.masa.malilib.gui.button.ButtonBase.class::cast).toList()')
+    if (file == 'TrackingButton.java') {
+        line = line.replace('extractWidgetRenderState(GuiGraphicsExtractor g){', 'extractWidgetRenderState(GuiGraphicsExtractor g){\n        int mx = g.mouseX(), my = g.mouseY();')
+    }
+    if (file == 'DashboardMenuIcon.java') {
+        line = line.replace(', float z, boolean enabled', ', boolean enabled')
+    }
+    if (file == 'GpuSchematicPreview.java') {
+        line = line.replace('import com.mojang.blaze3d.pipeline.TextureTarget;', 'import com.mojang.blaze3d.pipeline.TextureTarget;\nimport com.mojang.blaze3d.pipeline.RenderPipeline;\nimport net.minecraft.client.renderer.RenderPassLayouts;')
+                   .replace('target.getColorTextureView(),Optional.of(BACKGROUND)', 'RenderPassLayouts.COLOR_DEPTH,target.getColorTextureView(),Optional.of(BACKGROUND)')
+                   .replace('atlas.getTextureView()', 'atlas.textureView()')
+                   .replace('RenderSystem.getCompiledPipeline(SOLID)', 'RenderSystem.getCompiledPipeline(SOLID, pass.activeSubpass())')
+                   .replace('RenderSystem.getCompiledPipeline(TRANSLUCENT)', 'RenderSystem.getCompiledPipeline(TRANSLUCENT, pass.activeSubpass())')
+    }
+    if (file in ['ExpandedSchematicScreen.java', 'OrbitSchematicBrowserMixin.java']) {
+        line = line.replace('import net.minecraft.client.renderer.texture.DynamicTexture;', 'import dev.asaul.litematicainventories.PreviewTexture;')
+                   .replace('DynamicTexture', 'PreviewTexture')
+                   .replace('new PreviewTexture(() -> "Expanded schematic",', 'new PreviewTexture(textureId, () -> "Expanded schematic",')
+                   .replace('new PreviewTexture(()->"Schematic orbit",', 'new PreviewTexture(storages$textureId, () -> "Schematic orbit",')
+                   .replace('minecraft.getTextureManager().release(textureId)', 'texture.close()')
+                   .replace('mc.getTextureManager().release(storages$textureId)', 'storages$texture.close()')
+                   .replace('extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {', 'extractRenderState(GuiGraphicsExtractor graphics) {\n        int x = graphics.mouseX(), y = graphics.mouseY();\n        float delta = graphics.partialTicks();')
+                   .replace('super.extractRenderState(graphics, flying ? -1 : x, flying ? -1 : y, delta);', 'if (flying) graphics.extractWithoutMouse(() -> super.extractRenderState(graphics));\n        else super.extractRenderState(graphics);')
+        if (line.contains('getTextureManager().register(')) return ''
+    }
+    if (file == 'SchematicThumbnailAccess.java') {
+        line = line.replace('net.minecraft.client.renderer.texture.DynamicTexture', 'com.mojang.blaze3d.platform.NativeImage')
+                   .replace('DynamicTexture>>', 'NativeImage>>')
+    }
+    if (file == 'DirectoryCardMixin.java' || file == 'SmokeTests.java') {
+        line = line.replace('image.getTextureView()', 'image.textureView()')
+    }
+    if (file in ['ResourceProgressMixin.java', 'ContainerScreenMixin.java', 'HudRenderChecks.java']) {
+        line = line.replace('GuiGraphicsExtractor g,int mx,int my,float dt,CallbackInfo', 'GuiGraphicsExtractor g,CallbackInfo')
+                   .replace('extractRenderState(GuiGraphicsExtractor g,int mx,int my,float dt)', 'extractRenderState(GuiGraphicsExtractor g)')
+    }
+    if (file in ['DirectoryCardMixin.java', 'MaterialSearchRowMixin.java', 'ResourceMaterialRowMixin.java',
+                 'SchematicBreadcrumbsMixin.java', 'SliderThemeMixin.java', 'CheckBoxThemeMixin.java']) {
+        line = line.replaceAll(/(GuiContext (?:graphics|context|ctx)),\s*int (?:x|mx|mouseX),\s*int (?:y|my|mouseY),\s*boolean (selected|rowSelected)(.*\{)/) {
+            all, context, selected, ending -> "${context}, boolean ${selected}${ending}\n        int mouseX = ${context.tokenize().last()}.mouseX(), mouseY = ${context.tokenize().last()}.mouseY();"
+        }
+        if (file == 'MaterialSearchRowMixin.java') line = line.replace('int mouseX =', 'int mx =').replace(', mouseY =', ', my =')
+        if (file == 'ResourceMaterialRowMixin.java') line = line.replace('int mouseX =', 'int x =').replace(', mouseY =', ', y =')
+    }
+    if (file == 'SchematicBreadcrumbsMixin.java')
+        line = line.replace('context, mouseX, mouseY, selected', 'context, selected')
+    if (file == 'OrbitSchematicBrowserMixin.java') {
+        line = line.replace('GuiContext graphics,int x,int y,CallbackInfo ci) {',
+                'GuiContext graphics,CallbackInfo ci) {\n        int x = graphics.mouseX(), y = graphics.mouseY();')
+    }
+    if (file == 'CheckBoxThemeMixin.java') {
+        line = line.replace('GuiContext;IIFZZ)', 'GuiContext;IIZZ)')
+                   .replace('int y, float z, boolean enabled', 'int y, boolean enabled')
+                   .replace('graphics,x,y,z,enabled,selected', 'graphics,x,y,enabled,selected')
+    }
+    if (file == 'DropDownThemeMixin.java') {
+        line = line.replace('render/RenderUtils;drawOutlinedBox(Lfi/dy/masa/malilib/render/GuiContext;IIIIII)',
+                            'render/GuiContext;drawOutlinedBox(IIIIII)')
+                   .replace('args.set(5,', 'args.set(4,').replace('args.set(6,', 'args.set(5,')
+    }
+    if (file == 'MainMenuCardMixin.java') line = line.replace('graphics,x,y,0,true,false', 'graphics,x,y,true,false')
+    line = line.replaceAll(/new ((?:net\.minecraft\.client\.input\.)?KeyEvent)\(([^(),]+),0,0\)/, 'new $1($2,$2,0,false)')
+               .replace('.extractRenderState(graphics,0,0,0)', '.extractRenderState(graphics)')
+               .replace('edit.visible', 'edit.isVisible()')
+    return line
+}
+
+['client', 'smoke'].each { name ->
+    def generated = layout.buildDirectory.dir("generated/sources/${name}")
+    def prepare = tasks.register("prepare${name.capitalize()}264Sources", Sync) {
+        from("src/${name}/java") {
+            filesMatching('**/*.java') { details ->
+                def filename = details.name
+                boolean skip = false
+                filter { line ->
+                    if (skip) return ''
+                    if (filename == 'ContainerScreenMixin.java' && line.contains('@Shadow protected Slot hoveredSlot;')) {
+                        skip = true
+                        return '}'
+                    }
+                    if (name == 'smoke') {
+                        line = line.replace('setup.invoke(nativeRow,null,0,0,false,', 'setup.invoke(nativeRow,Port264Smoke.at(0,0),false,')
+                                   .replace('new fi.dy.masa.malilib.render.GuiContext(', 'Port264Smoke.graphics(')
+                                   .replaceAll(/\(List<fi\.dy\.masa\.malilib\.gui\.wrappers\.TextFieldWrapper<\?>>\)field\((.*?),(?:fi\.dy\.masa\.malilib\.gui\.)?GuiBase.class,"textFields"\)/, 'Port264Smoke.textFields((fi.dy.masa.malilib.gui.GuiBase)$1)')
+                                   .replace('.drawContents(graphics,0,0,0)', '.drawContents(graphics)')
+                                   .replace('.drawContents(graphics,colorLabel.getX()+2,colorLabel.getY()+2,0)', '.drawContents(Port264Smoke.at(colorLabel.getX()+2,colorLabel.getY()+2))')
+                                   .replace('.drawContents(graphics,torchX,torchY,0)', '.drawContents(Port264Smoke.at(torchX,torchY))')
+                                   .replace('.drawContents(graphics,px+16,py+6,0)', '.drawContents(Port264Smoke.at(px+16,py+6))')
+                                   .replace('.render(graphics,x,y,false)', '.render(graphics,false)')
+                                   .replace('.render(graphics,-1,-1,false)', '.render(graphics,false)')
+                                   .replace('.render(graphics,shortcut.getX()+2,shortcut.getY()+2,false)', '.render(Port264Smoke.at(shortcut.getX()+2,shortcut.getY()+2),false)')
+                    }
+                    adapt(line, filename)
+                }
+            }
+        }
+        if (name == 'client') from('compat/26.4/client')
+        if (name == 'smoke') from('compat/26.4/smoke')
+        into(generated)
+        filteringCharset = 'UTF-8'
+        inputs.file('compat/sources-26.4.gradle')
+    }
+    sourceSets.named(name) { java.setSrcDirs([generated]) }
+    tasks.named("compile${name.capitalize()}Java") { dependsOn prepare }
+    if (name == 'client') tasks.named('sourcesJar') { dependsOn prepare }
+}
+
+tasks.named('processClientResources') {
+    inputs.file('compat/sources-26.4.gradle')
+    filesMatching('litematicainventories.mixins.json') {
+        filter { line -> line.replace('"ContainerScreenMixin",', '"ContainerScreenMixin", "SlotWidgetMixin",') }
+    }
+}

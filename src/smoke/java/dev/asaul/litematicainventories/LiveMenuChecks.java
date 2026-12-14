@@ -49,7 +49,7 @@ public final class LiveMenuChecks {
   var expected=new ArrayList<ItemStack>();for(int n=0;n<27;n++)expected.add(new ItemStack(types[n],n==8?1:n+1));
   var map=portable.getBlockEntityMapForRegion("storage");var data=fi.dy.masa.malilib.util.data.tag.converter.DataConverterNbt.toVanillaCompound(map.get(BlockPos.ZERO));data.put("Items",InventoryData.encode(expected,c.level.registryAccess()).get("Items"));map.put(BlockPos.ZERO,fi.dy.masa.malilib.util.data.tag.converter.DataConverterNbt.fromVanillaCompound(data));
  }
- private static net.minecraft.client.input.MouseButtonEvent click(double x,double y){return new net.minecraft.client.input.MouseButtonEvent(x,y,new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0));}
+ static net.minecraft.client.input.MouseButtonEvent click(double x,double y){return new net.minecraft.client.input.MouseButtonEvent(x,y,new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0));}
  private static Object field(Object owner,Class<?> type,String name)throws Exception{var f=type.getDeclaredField(name);f.setAccessible(true);return f.get(owner);}
  private static void nativeUiChecks(Minecraft c)throws Exception{
   var screen=(StorageMaterialScreen)c.gui.screen();

@@ -1,4 +1,7 @@
 package dev.asaul.litematicainventories;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import dev.asaul.litematicainventories.mixin.SchematicThumbnailAccess;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
@@ -41,11 +44,62 @@ public final class SmokeTests implements ClientModInitializer {
   if(!ran&&c.level!=null&&c.player!=null&&c.level.getGameTime()>40){
    try {
     if (!checkAsyncPreview()) return;
-    ran=true;run();InventoryVerifierChecks.run(c,log);PlacementPreviewChecks.run(c,log);TrackedResourceChecks.run(c,log);OptimizationChecks.run(c,log);StorageFeatureChecks.run(c,log);log.add("SMOKE PASS: "+checks+" assertions");LiveMenuChecks.start(c,log);
+    ran=true;run();
+    RecoveryChecks.run(c);
+    StoreFixChecks.run();
+    CountsFixChecks.run();
+    InventoryVerifierChecks.run(c,log);
+    log.add("FIX PASS: D01-D05, F01, snapshot, batches, settings and verifier");PlacementPreviewChecks.run(c,log);TrackedResourceChecks.run(c,log);OptimizationChecks.run(c,log);StorageFeatureChecks.run(c,log);log.add("SMOKE PASS: "+checks+" assertions");LiveMenuChecks.start(c,log);
    } catch(Throwable e){ran=true;finish(c,e);}
   }
-  else if(ran&&LiveMenuChecks.started){try{if(LiveMenuChecks.tick(c))finish(c,null);}catch(Throwable e){finish(c,e);}}
+  else if(ran&&LiveMenuChecks.started){try{if((SoakChecks.running||LiveMenuChecks.tick(c))&&SoakChecks.tick(c,log))finish(c,null);}catch(Throwable e){finish(c,e);}}
  });}
+ private static void checkCardBatch(Minecraft client, Path parent) throws Exception {
+  if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) return;
+  var batch = Files.createDirectory(parent.resolve("CardBatch"));
+  var area = new AreaSelection();
+  area.setExplicitOrigin(BlockPos.ZERO);
+  area.addSubRegionBox(new Box(BlockPos.ZERO,new BlockPos(55,39,55),"batch"),false);
+  var fixture = LitematicaSchematic.createEmptySchematic(area,"batch");
+  fixture.getMetadata().setTotalVolume(56*40*56);
+  fixture.getMetadata().setTotalBlocks(56*10*56);
+  var blocks = fixture.getSubRegionContainer("batch");
+  for(int y=0;y<40;y+=4) for(int z=0;z<56;z++) for(int x=0;x<56;x++)
+   blocks.set(x,y,z,Blocks.STONE_BRICKS.defaultBlockState());
+  check(fixture.writeToFile(batch,"Generated",true),"write batch fixture");
+  var paths = new ArrayList<Path>();
+  for(int i=0;i<20;i++) paths.add(Files.copy(
+      i<8 ? batch.resolve("Generated.litematic") : parent.resolve("First.litematic"),
+      batch.resolve(UUID.randomUUID()+".litematic")));
+  var screen = new fi.dy.masa.litematica.gui.GuiSchematicLoad();
+  client.setScreenAndShow(screen);
+  try {
+   var getList = fi.dy.masa.malilib.gui.GuiListBase.class.getDeclaredMethod("getListWidget");
+   getList.setAccessible(true);
+   var access = (dev.asaul.litematicainventories.mixin.SchematicThumbnailAccess)getList.invoke(screen);
+   var queue = new SchematicCardQueue();
+   for (String phase : List.of("cold","warm")) {
+    queue.clear();
+    long start = System.nanoTime();
+    long[] saved = {0};
+    client.managedBlock(() -> {
+     for (var path : paths) queue.update(path,access);
+     if (saved[0]==0 && paths.subList(8,20).stream().noneMatch(queue::loading))
+      saved[0]=System.nanoTime()-start;
+     return paths.stream().noneMatch(queue::loading) || System.nanoTime()-start>20_000_000_000L;
+    });
+    long all = System.nanoTime()-start;
+    check(paths.stream().allMatch(access.storages$previews()::containsKey),"all 20 cards have a texture");
+    check(paths.stream().noneMatch(queue::loading),"all 20 cards complete within the test deadline");
+    log.add("CARD BATCH PASS "+phase+": saved="+saved[0]/1_000_000+" ms, all="+all/1_000_000+" ms");
+   }
+  } finally {
+   client.setScreenAndShow(null);
+   for (var path : paths) Files.deleteIfExists(path);
+   Files.deleteIfExists(batch.resolve("Generated.litematic"));
+   Files.deleteIfExists(batch);
+  }
+ }
  private static boolean checkAsyncPreview() throws Exception {
   if (previewFixture==null) {
    var area=new AreaSelection();
@@ -197,6 +251,13 @@ public final class SmokeTests implements ClientModInitializer {
    var graphField=RawMaterialsScreen.class.getDeclaredField("graph");
    graphField.setAccessible(true);
    var graph=(RecipeGraph)graphField.get(screen);
+   long layouts=graph.rebuildCount();
+   ResourceAccounting.groupsChanged();screen.tick();
+   check(layouts>0&&graph.rebuildCount()==layouts,"coverage reused graph");
+   for(int width:new int[]{1,20,37,48,120})for(String value:List.of("123456789",Long.toString(Long.MAX_VALUE),"1")){
+    String fitted=StorageMaterialScreen.fitNumber(client.font,value,width);
+    check(client.font.width(fitted)<=width,"number column overflow");
+   }
    var top=RawMaterialsScreen.class.getDeclaredField("contentY");
    top.setAccessible(true);
    int canvasTop=top.getInt(screen);
@@ -418,6 +479,7 @@ public final class SmokeTests implements ClientModInitializer {
     fixture.getMetadata().setPreviewImagePixelData(null);
     fixture.getSubRegionContainer("grid").set(0,0,0,Blocks.OAK_STAIRS.defaultBlockState());
     check(fixture.writeToFile(temporary,"Second",true),"write second preview fixture");
+    checkCardBatch(client,temporary);
     var largeArea = new AreaSelection();
     largeArea.setExplicitOrigin(BlockPos.ZERO);
     largeArea.addSubRegionBox(new Box(BlockPos.ZERO,new BlockPos(131,34,162),"large"),false);
@@ -455,6 +517,8 @@ public final class SmokeTests implements ClientModInitializer {
         "side preview still renders a schematic above the card volume cap");
     var thumbnail = SchematicCardPreview.generate(temporary.resolve("Second.litematic"),1);
     check(thumbnail != null && Arrays.stream(thumbnail).anyMatch(pixel -> pixel != 0),"generate preview from stored blocks without embedded image");
+    check(Arrays.equals(thumbnail,smallCard.getNow(null).getPreviewImagePixelData()),
+        "fixed-angle card drops only faces that the full renderer would hide");
     var cacheKey=java.util.UUID.randomUUID();
     var writeThumbnail=SchematicCardPreview.class.getDeclaredMethod("writeThumbnail",java.util.UUID.class,int[].class);
     var readThumbnail=SchematicCardPreview.class.getDeclaredMethod("readThumbnail",java.util.UUID.class);
@@ -471,6 +535,12 @@ public final class SmokeTests implements ClientModInitializer {
     var orbit=OrbitSchematicModel.load(temporary.resolve("Second.litematic"),1);
     check(orbit!=null,"load orbit geometry from schematic without embedded image");
     var firstFrame=orbit.render(128,0.55,0.42,1);
+    var worker=new OrbitSchematicModel.BrowserRenderer();
+    for(boolean smooth:new boolean[]{false,true,false}){
+     var expected=smooth?orbit.renderSmooth(128,0.55,0.42,1):firstFrame;
+     var rendered=worker.submit(orbit,128,0.55,0.42,1,smooth).get(10,java.util.concurrent.TimeUnit.SECONDS);
+     check(Arrays.equals(expected,rendered),"async orbit output and reused depth buffer");
+    }
     check(Arrays.stream(firstFrame).filter(pixel -> pixel!=0).distinct().count()>6,"baked oak stair surface has textured pixels, not flat faces");
     var cube=OrbitSchematicModel.load(temporary.resolve("First.litematic"),1).render(128,0.55,0.42,1);
     check(Arrays.stream(firstFrame).filter(pixel -> pixel!=0).count()<Arrays.stream(cube).filter(pixel -> pixel!=0).count(),
@@ -558,6 +628,25 @@ public final class SmokeTests implements ClientModInitializer {
      client.managedBlock(cached::isDone);
      check(cached.getNow(null)==pending.getNow(null),"repeat selection reuses baked preview and first frame");
      browser.drawContents(graphics,0,0,0);
+     var cardPath=file.getDirectoryEntry().getFullPath();
+     var card=SchematicCardPreview.request(cardPath).completeOnTimeout(null,15,java.util.concurrent.TimeUnit.SECONDS);
+     client.managedBlock(card::isDone);
+     check(card.getNow(null)!=null,"grid fixture has thumbnail pixels");
+     var cardState=new net.minecraft.client.renderer.state.gui.GuiRenderState();
+     graphics=new fi.dy.masa.malilib.render.GuiContext(client,cardState,0,0);
+     browser.drawContents(graphics,0,0,0);
+     var thumbnailTexture=((SchematicThumbnailAccess)browser).storages$previews().get(cardPath);
+     check(thumbnailTexture!=null,"grid draws the ready thumbnail texture");
+     var image=client.getTextureManager().getTexture(thumbnailTexture.getLeft());
+     var sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+     boolean[] filtered={false};
+     cardState.forEachElement(element -> {
+      if (element instanceof net.minecraft.client.renderer.state.gui.BlitRenderState blit
+          && blit.textureSetup().texure0()==image.getTextureView()
+          && blit.x1()-blit.x0()==file.getWidth()-20)
+       filtered[0]=blit.textureSetup().sampler0()==sampler;
+     },net.minecraft.client.renderer.state.gui.GuiRenderState.TraverseRange.ALL);
+     check(filtered[0],"grid card uses linear filtering at its displayed size");
      check(metadataLines.get(browser)==beforeLines && previewY.getInt(browser)==beforeY,
          "the same metadata and layout survive preview loading");
      var xpos=browserClass.getDeclaredField("storages$x"); xpos.setAccessible(true);
@@ -652,7 +741,10 @@ public final class SmokeTests implements ClientModInitializer {
    menu.initGui();
    check(buttons.storage$buttons().stream().noneMatch(b->b.getHeight()>20),"classic layout restores original button sizes");
    if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) log.add("SCHEMATICPREVIEW PASS: both browsers, selection, zoom and rotation");
-   if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) log.add("ORBIT PREVIEW PASS: parallel cards, independent side volume, both browsers, textured stair geometry, GPU upload, orbit controls, fullscreen flight, wheel movement, texture cleanup");
+   if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("schematicpreview")) {
+    log.add("CARD FILTER PASS: both native browsers submit grid thumbnails with linear filtering");
+    log.add("ORBIT PREVIEW PASS: parallel cards, independent side volume, both browsers, textured stair geometry, GPU upload, orbit controls, fullscreen flight, wheel movement, texture cleanup");
+   }
    log.add("TILE MENU PASS: classic and tiles render native actions");
   } finally {
    StorageSettings.INSTANCE.tileInterface=oldLayout;

@@ -5,7 +5,6 @@ import fi.dy.masa.malilib.render.GuiContext;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
-// Видимая часть прозрачного логотипа в стандартном размере значка меню
 public enum DashboardMenuIcon implements IGuiIcon {
     INSTANCE;
 

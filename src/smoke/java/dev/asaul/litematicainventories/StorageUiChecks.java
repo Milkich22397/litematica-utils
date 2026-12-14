@@ -121,6 +121,10 @@ public final class StorageUiChecks {
                 check(StorageGroups.groups(StorageGroups.server()).containsKey(group),"cancel keeps nonempty group");
                 press(c,"litematicainventories.done");input(c,"Stone");next();}}
             case 3 -> {if(ticks==15){check(((List<?>)field(manager,TrackedStoragesScreen.class,"rows")).size()==1,"native item query finds chest by saved contents");
+                input(c,"StoneX");manager.tick();
+                check(((List<?>)field(manager,TrackedStoragesScreen.class,"rows")).isEmpty(),"narrow query excludes previous match");
+                input(c,"Stone");manager.tick();
+                check(((List<?>)field(manager,TrackedStoragesScreen.class,"rows")).size()==1,"shortened query restores match");
                 var cachedRows=field(manager,TrackedStoragesScreen.class,"rows");var cachedLines=field(manager,TrackedStoragesScreen.class,"lines");int table=(int)field(manager,TrackedStoragesScreen.class,"tableY");
                 manager.mouseScrolled(20,table+30,0,-1);check(field(manager,TrackedStoragesScreen.class,"rows")==cachedRows&&field(manager,TrackedStoragesScreen.class,"lines")==cachedLines,"scroll reuses filtered sorted rows and grouped layout");
                 var entry=((List<TrackedStorageStore.Entry>)cachedRows).getFirst();TrackedStorageStore.edit(entry.key(),"Audited stock",entry.group());manager.tick();

@@ -90,6 +90,30 @@ public final class OptimizationChecks {
             cache.clear();var tag=InventoryData.encode(Collections.nCopies(27,ItemStack.EMPTY),c.level.registryAccess());
             var keys=new ArrayList<CacheKey>();
             for(int n=0;n<2000;n++){var key=new CacheKey("audit-limit","test:dim",new net.minecraft.core.BlockPos(n,0,0));keys.add(key);cache.put(key,new ContainerSnapshot("minecraft:chest",net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState().toString(),27,n,net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version(),tag));}
+            StorageSettings.INSTANCE.maxEntries=2000;
+            var extra=new CacheKey("audit-limit","test:dim",new net.minecraft.core.BlockPos(2001,0,0));
+            SessionInventoryCache.put(extra,cache.get(keys.get(1500)));
+            check(!cache.containsKey(keys.get(0))&&cache.size()==2000,"oldest evicted with tied incoming time");
+            SessionInventoryCache.put(keys.get(1),cache.get(keys.get(1501)));
+            SessionInventoryCache.put(keys.get(0),cache.get(keys.get(1502)));
+            check(!cache.containsKey(keys.get(2))&&cache.containsKey(keys.get(1)),"refresh updates eviction order");
+            SessionInventoryCache.remove(extra);
+            var random=new java.util.Random(9711);
+            var template=cache.get(keys.get(1000));
+            for(int i=0;i<600;i++){
+                var target=i%4==0?keys.get(random.nextInt(2000)):new CacheKey("eviction","dim",net.minecraft.core.BlockPos.of(10000+i));
+                long time=random.nextInt(5000);
+                boolean overflow=!cache.containsKey(target)&&cache.size()==2000;
+                long min=overflow?Math.min(time,cache.values().stream().mapToLong(ContainerSnapshot::observedAt).min().orElseThrow()):0;
+                long sum=cache.values().stream().mapToLong(ContainerSnapshot::observedAt).sum();
+                if(cache.containsKey(target))sum-=cache.get(target).observedAt();
+                SessionInventoryCache.put(target,new ContainerSnapshot(template.blockId(),template.state(),27,time,template.dataVersion(),tag));
+                check(cache.size()<=2000&&cache.values().stream().mapToLong(ContainerSnapshot::observedAt).sum()==sum+time-min,"eviction matches full scan");
+            }
+            StorageSettings.INSTANCE.maxEntries=1;
+            SessionInventoryCache.put(extra,template);
+            cache.clear();
+            for(int n=0;n<2000;n++)cache.put(keys.get(n),new ContainerSnapshot(template.blockId(),template.state(),27,n,template.dataVersion(),tag));
             StorageSettings.INSTANCE.maxEntries=3;
             var newest=new CacheKey("audit-limit","test:dim",new net.minecraft.core.BlockPos(2000,0,0));
             SessionInventoryCache.put(newest,new ContainerSnapshot("minecraft:chest",net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState().toString(),27,2000,net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version(),tag));

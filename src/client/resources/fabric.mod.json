@@ -5,7 +5,7 @@
   "name": "Litematica Utils",
   "description": "Portable schematic inventories, container preview and permanent tracked resource storages for Litematica.",
   "authors": [
-    "asaul"
+    "Milkich"
   ],
   "license": "MIT",
   "environment": "client",
@@ -21,7 +21,7 @@
     "litematicainventories.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.19.5",
+    "fabricloader": "${loader_range}",
     "minecraft": "${game_range}",
     "java": ">=25",
     "fabric-api": "${fabric_range}",

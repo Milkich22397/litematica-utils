@@ -24,7 +24,21 @@ public final class StorageMaterialScreen extends GuiBase {
     private int colWidth(){return Math.clamp((width-200)/4,44,70);}
     private int itemWidth(){return Math.max(90,Math.min(180,width-4*colWidth()-28-(ChestTrackerSearch.canSearch()?24:0)));}
     private int rowCount(){return model.rawOffline?offline.size():visible.size();}
+    private record Label(String value,String text){}
+    private record DisplayRow(ItemStack stack,String name,Label[] numbers){}
+    private final Map<Object,DisplayRow> page=new IdentityHashMap<>();
+    private int pageStart=-1,pageWidth;
+    private Label number(String value){return new Label(value,fitNumber(font,value,colWidth()-6));}
+    private DisplayRow prepare(StorageMaterialList.Row row,int width){
+        ItemStack stack=row.key().stack();
+        String partial=model.actualUnknown>0||model.expectedUnknown>0?"≥":"";
+        return new DisplayRow(stack,font.plainSubstrByWidth(stack.getHoverName().getString(),width-28),
+                new Label[]{number((model.expectedUnknown>0?"≥":"")+row.expected()),
+                        number(model.bound?partial+row.missing():"—"),number(model.bound?partial+row.actual():"—"),
+                        number(model.bound?partial+row.extra():"—")});
+    }
     private void filter() {
+        page.clear();
         if(model.rawOffline){offline=model.offlineRows.stream().filter(r->r.id().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).sorted(sort==1?Comparator.comparingLong(StorageMaterialList.OfflineRow::expected).reversed():Comparator.comparing(StorageMaterialList.OfflineRow::id)).toList();scrollbar.setMaxValue(Math.max(0,rowCount()-perPage()));refreshSearchButtons();return;}
         var comparator=switch(sort) {case 1->Comparator.comparingLong(StorageMaterialList.Row::expected).reversed();case 2->Comparator.comparingLong(StorageMaterialList.Row::missing).reversed();case 3->Comparator.comparingLong(StorageMaterialList.Row::actual).reversed();case 4->Comparator.comparingLong(StorageMaterialList.Row::extra).reversed();default->Comparator.comparing((StorageMaterialList.Row r)->r.key().stack().getHoverName().getString());};
         visible=model.rows.stream().filter(r->r.key().stack().getHoverName().getString().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).filter(r->!missingOnly||r.missing()>0).sorted(comparator.thenComparingInt(r->r.key().hashCode())).toList();scrollbar.setMaxValue(Math.max(0,rowCount()-perPage()));
@@ -106,19 +120,42 @@ public final class StorageMaterialScreen extends GuiBase {
         int colWidth=colWidth(),itemWidth=itemWidth();
         scrollbar.render(g,mx,my,a,width-17,headerY(),7,22+perPage()*22,rowCount()*22+22);
         int start=scrollbar.getValue();
+        if(pageStart!=start||pageWidth!=itemWidth){
+            page.clear();pageStart=start;pageWidth=itemWidth;
+        }
         for(int n=0;n<perPage()&&start+n<rowCount();n++) {
             int y=headerY()+23+n*22;
-            if(model.rawOffline){var row=offline.get(start+n);g.text(font,font.plainSubstrByWidth(row.id(),itemWidth-14),8,y+7,0xFFFFFFFF);g.text(font,Long.toString(row.expected()),itemWidth+3,y+7,0xFFFFFFFF);for(int col=1;col<4;col++)g.text(font,"—",itemWidth+col*colWidth,y+7,0xFF999999);
+            if(model.rawOffline){var row=offline.get(start+n);var display=page.get(row);
+                if(display==null){
+                    display=new DisplayRow(ItemStack.EMPTY,font.plainSubstrByWidth(row.id(),itemWidth-14),new Label[]{number(Long.toString(row.expected()))});
+                    page.put(row,display);
+                }
+                g.text(font,display.name(),8,y+7,0xFFFFFFFF);drawNumber(g,display.numbers()[0],itemWidth,y,0xFFFFFFFF,mx,my);for(int col=1;col<4;col++)g.text(font,"—",itemWidth+col*colWidth,y+7,0xFF999999);
                 if(mx<itemWidth&&my>=y&&my<y+20){var raw=row.key().identity();var lines=new ArrayList<net.minecraft.util.FormattedCharSequence>();for(var line:font.split(Component.literal(raw.toString()),Math.max(100,width-40)))lines.add(line);g.setTooltipForNextFrame(lines,mx,my);}continue;}
-            var row=visible.get(start+n);ItemStack stack=row.key().stack();
+            var row=visible.get(start+n);
+            var display=page.get(row);
+            if(display==null){display=prepare(row,itemWidth);page.put(row,display);}
+            ItemStack stack=display.stack();
             g.fill(12,y+2,28,y+18,0x20FFFFFF);g.item(stack,12,y+2);
-            g.text(font,font.plainSubstrByWidth(stack.getHoverName().getString(),itemWidth-28),32,y+7,0xFFFFFFFF);
-            String partial=model.actualUnknown>0||model.expectedUnknown>0?"≥":"";
-            String[] nums={(model.expectedUnknown>0?"≥":"")+row.expected(),model.bound?partial+row.missing():"—",model.bound?partial+row.actual():"—",model.bound?partial+row.extra():"—"};
-            for(int col=0;col<4;col++)g.text(font,nums[col],itemWidth+col*colWidth+3,y+7,col==1?(row.missing()>0?0xFFFF5555:0xFF55FF55):col==3&&row.extra()>0?0xFFFF77BB:0xFFFFFFFF);
+            g.text(font,display.name(),32,y+7,0xFFFFFFFF);
+            var nums=display.numbers();
+            for(int col=0;col<4;col++)drawNumber(g,nums[col],itemWidth+col*colWidth,y,col==1?(row.missing()>0?0xFFFF5555:0xFF55FF55):col==3&&row.extra()>0?0xFFFF77BB:0xFFFFFFFF,mx,my);
             if(mx>=8&&mx<itemWidth&&my>=y&&my<y+20)g.setTooltipForNextFrame(font,stack,mx,my);
         }
 
+    }
+    static String fitNumber(net.minecraft.client.gui.Font font,String value,int space){
+        if(font.width(value)<=space)return value;
+        int prefix=space-font.width("…");
+        return prefix<0?"":font.plainSubstrByWidth(value,prefix)+"…";
+    }
+    private void drawNumber(GuiContext g,Label number,int x,int y,int color,int mx,int my){
+        String value=number.value(),label=number.text();
+        if(!value.equals(label)){
+            if(mx>=x&&mx<x+colWidth()&&my>=y&&my<y+20)
+                g.getGuiGraphics().setTooltipForNextFrame(font,List.of(Component.literal(value)),Optional.empty(),mx,my);
+        }
+        g.text(font,label,x+3,y+7,color);
     }
     @Override public boolean onMouseScrolled(double x,double y,double horizontal,double vertical){
         if(y>=headerY()&&y<height-36){scrollbar.offsetValue(-(int)vertical*3);refreshSearchButtons();return true;}

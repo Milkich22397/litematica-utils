@@ -1,4 +1,12 @@
 pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == 'net.fabricmc.fabric-loom' &&
+                    providers.gradleProperty('target').orNull == '26.4') {
+                useVersion('1.19.7')
+            }
+        }
+    }
     repositories {
         maven { url = 'https://maven.fabricmc.net/' }
         mavenCentral()

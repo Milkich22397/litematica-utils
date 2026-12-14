@@ -33,7 +33,6 @@ public abstract class MainMenuCardMixin extends ButtonBase {
     private void storages$menuLogo(GuiContext graphics, CallbackInfo ci) {
         var button = (ButtonGeneric)(Object)this;
         if (icon == DashboardMenuIcon.INSTANCE) {
-            // У логотипа своя текстура, одна на все состояния кнопки
             int x = button.getX() + (InterfaceTheme.usesTileButtons() ? 2 : 4);
             int y = button.getY() + (button.getHeight() - icon.getHeight()) / 2;
             icon.renderAt(graphics,x,y,0,true,false);

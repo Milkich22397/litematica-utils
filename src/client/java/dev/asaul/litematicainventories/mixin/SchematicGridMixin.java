@@ -28,7 +28,6 @@ public abstract class SchematicGridMixin<T, W extends WidgetListEntryBase<T>> {
     @Inject(method = "reCreateListEntryWidgets", at = @At("HEAD"), cancellable = true)
     private void storages$grid(CallbackInfo ci) {
         if (!((Object)this instanceof WidgetSchematicBrowser browser)) return;
-        // У SchematicPreview свой браузер с интерактивной боковой панелью
         if (browser.getClass() != WidgetSchematicBrowser.class) return;
         var settings = StorageSettings.INSTANCE;
         if (!(SchematicBrowserView.canToggle()

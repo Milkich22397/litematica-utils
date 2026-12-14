@@ -27,6 +27,31 @@ final class PlacementPreviewChecks {
         var pos=client.player.blockPosition().offset(2,3,2);
         var marker=pos.east();
         var original=client.level.getBlockState(marker);
+        var chestPos=marker.east();
+        var originalChest=client.level.getBlockState(chestPos);
+        var cameraBlocks = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<net.minecraft.world.level.block.state.BlockState>();
+        cameraBlocks.put(BlockPos.ZERO.asLong(), Blocks.STONE.defaultBlockState());
+        cameraBlocks.put(BlockPos.ZERO.east().asLong(), Blocks.GLASS.defaultBlockState());
+        var cameraScene = OrbitSchematicModel.bake(cameraBlocks, null,
+                new PlacementPreviewScene.Bounds(BlockPos.ZERO, BlockPos.ZERO));
+        check(cameraScene.blocksView(net.minecraft.world.phys.Vec3.ZERO), "terrain hides view inside solid block");
+        check(!cameraScene.blocksView(new net.minecraft.world.phys.Vec3(1,0,0)), "glass leaves view visible");
+        check(!cameraScene.blocksView(new net.minecraft.world.phys.Vec3(-1,0,0)), "leaving terrain restores view");
+        check(!OrbitSchematicModel.bake(cameraBlocks,null,null).blocksView(net.minecraft.world.phys.Vec3.ZERO),
+                "standalone schematic keeps free-flight view");
+
+        for (var block : List.of(Blocks.CHEST, Blocks.TRAPPED_CHEST, Blocks.ENDER_CHEST,
+                Blocks.SHULKER_BOX, Blocks.REDSTONE_TORCH, Blocks.REPEATER, Blocks.COMPARATOR)) {
+            var blocks = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<net.minecraft.world.level.block.state.BlockState>();
+            blocks.put(BlockPos.ZERO.asLong(),block.defaultBlockState());
+            var model = OrbitSchematicModel.bake(blocks,null,null);
+            check(model!=null && model.faceCount(false)>0,"preview bakes " + block);
+            if (block != Blocks.COMPARATOR && block instanceof net.minecraft.world.level.block.EntityBlock) {
+                check(java.util.stream.IntStream.range(0,model.faceCount(false))
+                        .anyMatch(i -> !model.faceAtlas(false,i).equals(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS)),
+                        "preview uses native entity atlas for " + block);
+            }
+        }
         var area=new AreaSelection();
         area.setExplicitOrigin(BlockPos.ZERO);
         area.addSubRegionBox(new Box(BlockPos.ZERO,BlockPos.ZERO,"scene"),false);
@@ -40,6 +65,7 @@ final class PlacementPreviewChecks {
         try {
             StorageSettings.INSTANCE.tileInterface=false;
             client.level.setBlock(marker,Blocks.GOLD_BLOCK.defaultBlockState(),3);
+            client.level.setBlock(chestPos,Blocks.CHEST.defaultBlockState(),3);
             client.setScreenAndShow(config);
             var label=Component.translatable("placement.preview.open").getString();
             var accessor=(dev.asaul.litematicainventories.mixin.GuiBaseButtonsAccess)config;
@@ -60,6 +86,13 @@ final class PlacementPreviewChecks {
             var screen=(PlacementPreviewScreen)ClientScreenAccess.get(client);
             checkButtonTheme(screen,false);
             ready(client,screen);
+            var originalModel = field(screen,ExpandedSchematicScreen.class,"model");
+            var resourceModels = PlacementPreviewScreen.class.getDeclaredField("resourceModels");
+            resourceModels.setAccessible(true);
+            resourceModels.set(screen,new Object());
+            ready(client,screen);
+            check(originalModel != field(screen,ExpandedSchematicScreen.class,"model"),
+                    "resource generation change rebuilds the displayed preview");
             boolean gpu=GpuSchematicPreview.supported();
             if (gpu) checkFrame(client,screen);
             press(screen,"placement.preview.orbit",false);
@@ -93,6 +126,11 @@ final class PlacementPreviewChecks {
                     "after scene overlays the placed block");
             check(PlacementPreviewScene.composite(capture,placement,transform,false).get(pos.asLong())!=Blocks.STONE.defaultBlockState(),
                     "before scene omits the placed block");
+            var frozen=PlacementPreviewScene.snapshot(placement);
+            schematic.getSubRegionContainer("scene").set(0,0,0,Blocks.DIRT.defaultBlockState());
+            check(PlacementPreviewScene.composite(capture,frozen,transform,true).get(pos.asLong()).is(Blocks.STONE),
+                    "F07 preview snapshot is independent of later edits");
+            schematic.getSubRegionContainer("scene").set(0,0,0,Blocks.STONE.defaultBlockState());
             var coords=(EditBox[])field(screen,PlacementPreviewScreen.class,"coordinates");
             check(capture.margin==24,"small placements capture the wider surroundings");
             var buttons=(Button[])field(screen,PlacementPreviewScreen.class,"nudges");
@@ -159,6 +197,7 @@ final class PlacementPreviewChecks {
             StorageSettings.INSTANCE.tileInterface=previousLayout;
             client.setScreenAndShow(null);
             client.level.setBlock(marker,original,3);
+            client.level.setBlock(chestPos,originalChest,3);
             manager.removeSchematicPlacement(placement,false);
         }
         log.add("PLACEMENT PREVIEW PASS: classic and tile controls, orbit and flight switching, wider terrain, background replacement, coordinates, before/after, cancel, apply");

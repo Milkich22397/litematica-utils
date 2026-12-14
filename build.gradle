@@ -4,22 +4,25 @@ plugins {
 }
 
 def target = findProperty('target')?.toString()
+def port264 = target == '26.4'
 if (target != null) {
-    if (!(target in ['26.1', '26.2'])) throw new GradleException("Unsupported compatibility target: ${target}")
+    if (!(target in ['26.1', '26.2', '26.4'])) throw new GradleException("Unsupported compatibility target: ${target}")
     def profile = new Properties()
     file("compat/${target}.properties").withInputStream { profile.load(it) }
     profile.each { key, value -> project.ext.set(key.toString(), value.toString()) }
     if(project.hasProperty('testMinecraft')) {
         def game=project.property('testMinecraft').toString()
-        if(!(game in ['26.1','26.1.1','26.1.2','26.2']))throw new GradleException("Unsupported test client: ${game}")
+        if(port264 || !(game in ['26.1','26.1.1','26.1.2','26.2']))throw new GradleException("Unsupported test client: ${game}")
         project.ext.set('minecraft_version',game)
     }
     layout.buildDirectory = file("build/compat-${project.minecraft_version}")
 }
 def compat = target != null
-def dependencyDir = compat ? 'libs/compat' : 'libs'
-def apiModules = compat ? "libs/compat/fabric-api-modules-${project.fabric_api_version}" : project.fabric_api_version == '0.161.0+26.3' ? 'libs/fabric-api-modules' : "libs/fabric-api-modules-${project.fabric_api_version}"
+def dependencyDir = port264 ? 'libs/26.4' : compat ? 'libs/compat' : 'libs'
+def apiModules = !compat && project.fabric_api_version == '0.161.0+26.3' ?
+        'libs/fabric-api-modules' : "${dependencyDir}/fabric-api-modules-${project.fabric_api_version}"
 def metadata = [version: project.mod_version,
+                loader_range: ">=${project.loader_version}",
                 game_range: compat ? project.game_range : '>=26.3 <26.4',
                 litematica_range: compat ? project.litematica_range : '>=0.29.1 <0.30.0',
                 malilib_range: compat ? project.malilib_range : '>=0.30.2 <0.31.0',
@@ -33,6 +36,12 @@ base {
 
 repositories {
     mavenCentral()
+    if (port264) {
+        maven {
+            url = 'https://maven.terraformersmc.com/releases/'
+            content { includeGroup('com.terraformersmc') }
+        }
+    }
 }
 
 loom {
@@ -55,10 +64,13 @@ dependencies {
     compileOnly fileTree(dir: apiModules, include: '*.jar')
     implementation files(compat ? "${dependencyDir}/${project.litematica_jar}" : 'libs/litematica-fabric-26.3-0.29.1.jar')
     implementation files(compat ? "${dependencyDir}/${project.malilib_jar}" : 'libs/malilib-fabric-26.3-0.30.2.jar')
-    compileOnly files(compat ? "${dependencyDir}/${project.modmenu_jar}" : 'libs/modmenu-21.0.0.jar')
+    // The pinned Fabric API bundle already supplies the modules required by Mod Menu.
+    def modMenu = port264 ? dependencies.create("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false } :
+            files(compat ? "${dependencyDir}/${project.modmenu_jar}" : 'libs/modmenu-21.0.0.jar')
+    compileOnly modMenu
     if (!compat && project.hasProperty('withSchematicPreview')) { runtimeOnly files(project.property('withSchematicPreview')) }
     if (project.hasProperty('withChestTracker')) { runtimeOnly fileTree(dir: compat ? "libs/integration-${target}" : 'libs/integration', include: '*.jar') }
-    if (project.hasProperty('withModMenu')) { runtimeOnly files(compat ? "${dependencyDir}/${project.modmenu_jar}" : 'libs/modmenu-21.0.0.jar') }
+    if (project.hasProperty('withModMenu')) { runtimeOnly modMenu }
 }
 
 processResources {
@@ -85,9 +97,10 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
+def licenseName = project.archives_base_name
 jar {
     from('LICENSE') {
-        rename { "${it}_${project.archives_base_name}" }
+        rename { "${it}_${licenseName}" }
     }
 }
 
@@ -107,16 +120,19 @@ tasks.withType(AbstractArchiveTask).configureEach { preserveFileTimestamps = fal
 sourceSets {
     smoke { compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath; runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath }
 }
+def smokeDir = port264 ? 'run-smoke/26.4' : 'run-smoke'
 if (project.hasProperty('integrationTests')) {
     loom {
         mods { storagepreviewtests { sourceSet sourceSets.smoke } }
         runs {
-            smoke { client(); source sourceSets.smoke; runDir 'run-smoke'; vmArg '-Xmx2G'; vmArg '-Dmixin.debug.export=true' }
+            smoke { client(); source sourceSets.smoke; runDir smokeDir; vmArg '-Xmx2G'; vmArg '-Dmixin.debug.export=true' }
         }
     }
 }
 
-if (compat) {
+if (port264) {
+    apply from: 'compat/sources-26.4.gradle'
+} else if (compat) {
     // Keep one maintained implementation; only adapt renamed version-specific APIs.
     apply from: 'compat/sources.gradle'
 }
@@ -130,11 +146,18 @@ if (project.hasProperty('binaryUnderTest')) {
 
 if (project.hasProperty('integrationTests')) {
 tasks.named('runSmoke') {
-    doFirst { java.nio.file.Files.deleteIfExists(file('run-smoke/smoke-result.txt').toPath()) }
+    doFirst {
+        java.nio.file.Files.deleteIfExists(file("${smokeDir}/smoke-result.txt").toPath())
+        def options = file("${smokeDir}/options.txt")
+        if (port264 && !options.exists()) {
+            options.parentFile.mkdirs()
+            options.setText('onboardAccessibility:false\n', 'UTF-8')
+        }
+    }
     doLast {
-        def result = file('run-smoke/smoke-result.txt')
+        def result = file("${smokeDir}/smoke-result.txt")
         if (!result.exists() || result.text.contains('FAIL') || !result.text.contains('LIVE PASS: container')) {
-            throw new GradleException('Minecraft integration checks failed; inspect run-smoke/smoke-result.txt and logs/latest.log')
+            throw new GradleException("Minecraft integration checks failed; inspect ${smokeDir}/smoke-result.txt and logs/latest.log")
         }
     }
 }

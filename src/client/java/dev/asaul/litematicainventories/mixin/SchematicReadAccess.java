@@ -2,6 +2,7 @@ package dev.asaul.litematicainventories.mixin;
 
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.malilib.util.data.tag.CompoundData;
+
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 

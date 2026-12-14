@@ -9,7 +9,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
-// Координаты в единицах интерфейса отсчитываются от правого верхнего угла отдельно для каждого класса меню
 public final class TrackingButton extends AbstractWidget {
     private static final Identifier ICON=Identifier.fromNamespaceAndPath("litematicainventories","textures/gui/tracking.png");
     private final AbstractContainerScreen<?> screen;

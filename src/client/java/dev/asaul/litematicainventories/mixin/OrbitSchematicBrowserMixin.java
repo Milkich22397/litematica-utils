@@ -186,15 +186,25 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
         return List.copyOf(info);
     }
 
+    @Unique private OrbitSchematicModel.BrowserRenderer storages$renderer;
+    @Unique private CompletableFuture<int[]> storages$frame;
+    @Unique private boolean storages$frameSmooth;
+
     @Unique private void storages$updateImage() {
+        if(storages$frame!=null){
+            if(!storages$frame.isDone())return;
+            var pixels=storages$frame.getNow(null);
+            storages$frame=null;
+            if(pixels!=null)storages$upload(pixels);
+            storages$smooth=storages$frameSmooth;
+        }
         long now=System.nanoTime();
         boolean smooth=!storages$dragging && now-storages$lastZoom>=130_000_000L;
         if((!storages$dirty && !(smooth && !storages$smooth)) || now<storages$nextFrame) return;
-        var pixels=smooth
-                ? storages$model.renderSmooth(storages$RESOLUTION,storages$yaw,storages$pitch,storages$scale)
-                : storages$model.render(storages$RESOLUTION,storages$yaw,storages$pitch,storages$scale);
-        storages$smooth=smooth;
-        storages$upload(pixels);
+        if(storages$renderer==null)storages$renderer=new OrbitSchematicModel.BrowserRenderer();
+        storages$frameSmooth=smooth;
+        storages$frame=storages$renderer.submit(storages$model,storages$RESOLUTION,
+                storages$yaw,storages$pitch,storages$scale,smooth);
         storages$dirty=false;
         storages$nextFrame=now+32_000_000;
     }
@@ -263,6 +273,9 @@ public abstract class OrbitSchematicBrowserMixin extends WidgetFileBrowserBase i
     @Unique private void storages$cancelPreview() {
         if (storages$pending!=null) storages$pending.cancel(false);
         storages$pending=null;
+        if(storages$frame!=null)storages$frame.cancel(false);
+        storages$frame=null;
+        storages$renderer=null;
     }
 
     @Unique private void storages$release() {

@@ -20,8 +20,22 @@ public final class RawMaterialsScreen extends GuiBase {
     record Part(ItemStack item, long count) {
         Part plus(Part other) { return new Part(item, Math.addExact(count, other.count)); }
     }
-    private record Recipe(int output, List<Part> inputs) {}
-    record Node(Part part, List<Node> children) {}
+    record Recipe(int output, List<Part> inputs) {}
+    static final class Node {
+        final Part requested;
+        final Recipe recipe;
+        private final List<Node> children;
+        private Part part;
+        Node(Part requested,List<Node> children){ this(requested, children, null); }
+        Node(Part requested,List<Node> children,Recipe recipe){
+            this.requested=requested;
+            this.part=requested;
+            this.children=children;
+            this.recipe=recipe;
+        }
+        Part part(){return part;}
+        List<Node> children(){return children;}
+    }
     private record Row(Part part, String name, long available) {
         long missing() { return Math.max(0, part.count() - available); }
     }
@@ -113,7 +127,7 @@ public final class RawMaterialsScreen extends GuiBase {
                     long count = Math.multiplyExact(batches, input.count());
                     children.add(expand(new Part(input.item(), count), recipes, path));
                 }
-                return new Node(part, List.copyOf(children));
+                return new Node(part, List.copyOf(children), recipe);
             }
             return leaf(part);
         } catch (ArithmeticException overflow) {
@@ -124,27 +138,42 @@ public final class RawMaterialsScreen extends GuiBase {
         }
     }
 
-    private void collect(Node node) {
-        if (node.children().isEmpty() || collapsed.contains(node)) {
-            var part = node.part();
-            totals.merge(new InventoryComparator.Key(part.item()), part, Part::plus);
-        } else {
-            node.children().forEach(this::collect);
+    static void collect(Node node, long count, Set<Node> collapsed, Map<Recipe,Long> leftovers,
+                        Map<InventoryComparator.Key,Part> totals) {
+        node.part=new Part(node.requested.item(),count);
+        if(count==0)return;
+        if(node.children.isEmpty()||collapsed.contains(node)){
+            totals.merge(new InventoryComparator.Key(node.part.item()),node.part,Part::plus);
+            return;
+        }
+        var recipe=node.recipe;
+        long need=count-leftovers.getOrDefault(recipe,0L);
+        long batches=need<=0 ? 0 : 1+(need-1)/recipe.output();
+        leftovers.put(recipe,need<=0 ? -need : recipe.output()-1-(need-1)%recipe.output());
+        for(int i=0;i<node.children.size();i++){
+            collect(node.children.get(i), batches*recipe.inputs().get(i).count(),collapsed,leftovers,totals);
         }
     }
 
     private void updateTotals() {
         totals.clear();
-        roots.forEach(this::collect);
-        updateAvailability();
+        var leftovers=new IdentityHashMap<Recipe,Long>();
+        for(var root:roots)collect(root,root.requested.count(),collapsed,leftovers,totals);
+        updateAvailability(true);
     }
 
-    private void updateAvailability() {
+    private void updateAvailability(boolean rebuild) {
         resourceGeneration = ResourceAccounting.generation();
-        available.clear();
-        totals.forEach((key, part) -> available.put(key, ResourceAccounting.available(part.item(), materials)));
+        if(rebuild)available.clear();
+        for(var entry:totals.entrySet()){
+            var part=entry.getValue();
+            long count=ResourceAccounting.available(part.item(),materials);
+            var prior=available.put(entry.getKey(),count);
+            if(missingOnly && prior!=null && (prior>=part.count())!=(count>=part.count()))rebuild=true;
+        }
         updateRows();
-        if (tree) graph.rebuild(roots, collapsed, totals, available, missingOnly, canvasWidth(), canvasHeight(), font);
+        if(tree&&!rebuild)graph.updateCoverage(totals,available);
+        else if (tree) graph.rebuild(roots, collapsed, totals, available, missingOnly, canvasWidth(), canvasHeight(), font);
     }
 
     private void updateRows() {
@@ -168,7 +197,7 @@ public final class RawMaterialsScreen extends GuiBase {
 
     @Override public void tick() {
         super.tick();
-        if (resourceGeneration != ResourceAccounting.generation()) updateAvailability();
+        if (resourceGeneration != ResourceAccounting.generation()) updateAvailability(false);
     }
 
     @Override public void initGui() {
@@ -361,4 +390,3 @@ public final class RawMaterialsScreen extends GuiBase {
 
     private static String tr(String key) { return Component.translatable(key).getString(); }
 }
-// Абсолютная усталость вызвана у меня данным кодом

@@ -71,7 +71,6 @@ public class ExpandedSchematicScreen extends Screen {
         int modeWidth = Math.max(font.width(modeLabel(false)), font.width(modeLabel(true))) + 16;
         modeButton = addPreviewButton(backWidth+12,8,modeWidth,20,modeLabel(perspectiveView()),
                 button -> switchCameraMode());
-        // На экранах с высокой плотностью пикселей используовать разрешение буфера кадра
         double pixelsPerGuiUnit = (double) minecraft.getWindow().getWidth() / Math.max(1, width);
         double area = Math.max(1.0, (double) viewWidth() * height);
         double scale = Math.min(pixelsPerGuiUnit, Math.sqrt(MAX_FRAME_PIXELS / area));
@@ -90,6 +89,7 @@ public class ExpandedSchematicScreen extends Screen {
     }
 
     protected void setPreviewModel(OrbitSchematicModel model) {
+        if (this.model != model) releaseFrame();
         this.model = model;
         dirty = true;
         if (model != null && placementView() && !cameraReady) resetFlightCamera();
@@ -126,6 +126,7 @@ public class ExpandedSchematicScreen extends Screen {
         modeButton.active = model != null;
         graphics.fill(0, 0, width, height, 0xFF101216);
         boolean perspective = perspectiveView();
+        boolean obscured = perspective && model != null && model.blocksView(eye);
         boolean accelerated = gpu.draw(graphics,model,frameWidth,frameHeight,viewWidth(),height,
                 perspective?flightYaw:yaw,perspective?flightPitch:pitch,zoom,perspective?eye:null,dirty);
         if (accelerated) dirty=false;
@@ -134,6 +135,7 @@ public class ExpandedSchematicScreen extends Screen {
             graphics.blit(RenderPipelines.GUI_TEXTURED, textureId, 0, 0, 0, 0,
                     viewWidth(), height, textureWidth, textureHeight, textureWidth, textureHeight);
         }
+        if (obscured) drawBlockedView(graphics);
         int barColor = placementView() && !StorageSettings.INSTANCE.tileInterface
                 ? InterfaceTheme.tone(0xA0181818) : 0xA0181B20;
         graphics.fill(0, 0, width, 36, barColor);
@@ -149,6 +151,23 @@ public class ExpandedSchematicScreen extends Screen {
         }
         drawPanel(graphics);
         super.extractRenderState(graphics, flying ? -1 : x, flying ? -1 : y, delta);
+    }
+
+    private void drawBlockedView(GuiGraphicsExtractor graphics) {
+        int viewport = viewWidth();
+        graphics.fill(0, 0, viewport, height, 0x38000000);
+        var title = Component.translatable("preview.inside_block");
+        var help = Component.translatable(flying ? "preview.inside_block.fly" : "preview.inside_block.inspect");
+        int panelWidth = Math.min(viewport - 8, Math.max(font.width(title), font.width(help)) + 20);
+        if (panelWidth <= 20) return;
+        int left = (viewport - panelWidth) / 2;
+        int top = height / 2 - 44;
+        graphics.fill(left, top, left + panelWidth, top + 36, 0xC0181818);
+        graphics.fill(left, top, left + panelWidth, top + 1, 0xFF9D7854);
+        String heading = font.plainSubstrByWidth(title.getString(), panelWidth - 12);
+        String instruction = font.plainSubstrByWidth(help.getString(), panelWidth - 12);
+        graphics.text(font, heading, (viewport - font.width(heading)) / 2, top + 7, 0xFFF5DDC3);
+        graphics.text(font, instruction, (viewport - font.width(instruction)) / 2, top + 21, 0xFFF0E8E0);
     }
 
     protected void drawPanel(GuiGraphicsExtractor graphics) {}

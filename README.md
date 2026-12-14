@@ -1,4 +1,4 @@
-# Litematica Utils 2.1.1
+# Litematica Utils 2.2.2
 
 **Litematica Utils** is a client-side add-on that extends Litematica’s tools for planning and building with schematics. It adds fullscreen 3D previews, slot-by-slot container comparisons, and storage tracking for material lists.
 
@@ -26,20 +26,21 @@ Install the add-on alongside **Fabric API**, **Litematica**, and **MaLiLib** on 
 
 | Minecraft | JAR |
 | --- | --- |
-| 26.1, 26.1.1, 26.1.2 | `litematica-utils-2.1.1+mc26.1.jar` |
-| 26.2 | `litematica-utils-2.1.1+mc26.2.jar` |
-| 26.3 | `litematica-utils-2.1.1+mc26.3.jar` |
+| 26.1, 26.1.1, 26.1.2 | `litematica-utils-2.2.2+mc26.1.jar` |
+| 26.2 | `litematica-utils-2.2.2+mc26.2.jar` |
+| 26.3 | `litematica-utils-2.2.2+mc26.3.jar` |
+| 26.4 | `litematica-utils-2.2.2+mc26.4.jar` |
 
-See the [build instructions](BUILDING.md) and [26.1.x and 26.2 build profiles](compat/README.md) for building from source.
+See the [build instructions](BUILDING.md) and [compatibility profiles](compat/README.md) for building from source.
 
 <details>
 <summary>Описание на русском</summary>
 
-Обновление существующего Litematica Session Inventories / Storage Preview. Автор asaul, лицензия MIT. Сохранены запись содержимого в .litematic, цветной предпросмотр слотов, отдельный список содержимого схемы, F8–F10 и существующий кеш. Добавлен независимый постоянный учёт строительных ресурсов.
+Обновление существующего Litematica Session Inventories / Storage Preview. Автор Milkich, лицензия MIT. Сохранены запись содержимого в .litematic, цветной предпросмотр слотов, отдельный список содержимого схемы, F8–F10 и существующий кеш. Добавлен независимый постоянный учёт строительных ресурсов.
 
 ## Установка
 
-Для Minecraft **26.1, 26.1.1 и 26.1.2** используется `litematica-utils-2.1.1+mc26.1.jar`, для **26.2** — `litematica-utils-2.1.1+mc26.2.jar`, для **26.3** — `litematica-utils-2.1.1+mc26.3.jar`. В папке `mods` замените прежний JAR аддона файлом для вашей версии Minecraft.
+Для **26.1, 26.1.1 и 26.1.2** подходит один файл `litematica-utils-2.2.2+mc26.1.jar`. Для **26.2, 26.3 и 26.4** выберите отдельный JAR из таблицы выше. В папке `mods` замените прежний JAR аддона файлом для вашей версии Minecraft.
 
 Для поддерживаемых версий Minecraft нужна Java 25.
 
@@ -50,8 +51,9 @@ See the [build instructions](BUILDING.md) and [26.1.x and 26.2 build profiles](c
 | 26.1 / 26.1.1 / 26.1.2 | 0.155.3+26.1.2 | 0.27.14 | 0.28.12 | 18.0.2 |
 | 26.2 | 0.161.0+26.2 | 0.28.8 | 0.29.6 | 20.0.3 |
 | 26.3 | 0.163.0+26.3 | 0.29.1 | 0.30.2 | 21.0.0 |
+| 26.4 | 0.169.2+26.4 | 0.30.0 | 0.31.0 | 22.0.0-alpha.8 |
 
-Сборка и проверка JAR для 26.1.x и 26.2 описаны в `compat/README.md`. В обеих сборках полноэкранный 3D-предпросмотр схем использует GPU.
+Сборка и проверка JAR для 26.1.x, 26.2 и 26.4 описаны в `compat/README.md`. Для 26.4 требуется Fabric Loader 0.20.1 или новее.
 
 Тестовая среда: Java 25, Minecraft 26.3, Fabric Loader 0.19.5, Fabric API 0.163.0+26.3, Litematica 0.29.1, malilib 0.30.2. Mod Menu 21.0.0 необязателен. Совместный прогон выполнен с Chest Tracker 2.8.4+26.3 и YACL 3.9.7; базовая версия также проверялась отдельным прогоном без Chest Tracker. Серверная часть аддона не нужна.
 

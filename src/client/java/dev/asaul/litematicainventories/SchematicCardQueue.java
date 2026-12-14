@@ -1,7 +1,9 @@
 package dev.asaul.litematicainventories;
 
 import dev.asaul.litematicainventories.mixin.SchematicThumbnailAccess;
+
 import fi.dy.masa.litematica.schematic.SchematicMetadata;
+
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,9 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-// Состояние одного браузера в клиентском потоке. Текстура загружается после завершения задачи
 public final class SchematicCardQueue {
-    private static final int MAX_PENDING = 8;
     private final Set<Path> checked = new HashSet<>();
     private final Set<Path> oversized = new HashSet<>();
     private final Map<Path, CompletableFuture<SchematicMetadata>> pending = new HashMap<>();
@@ -24,7 +24,6 @@ public final class SchematicCardQueue {
             if (!result.isDone()) continue;
             var path = job.getKey();
             jobs.remove();
-            // Если очередь заполнена, повторить попытку для видимой карточки позже
             if (result.isCompletedExceptionally()) continue;
             var metadata = result.getNow(null);
             checked.add(path);
@@ -35,7 +34,7 @@ public final class SchematicCardQueue {
                 browser.storages$createPreview(path, metadata);
             }
         }
-        if (pending.size() < MAX_PENDING && !checked.contains(visiblePath)) {
+        if (!checked.contains(visiblePath)) {
             pending.computeIfAbsent(visiblePath, SchematicCardPreview::request);
         }
     }
@@ -51,7 +50,6 @@ public final class SchematicCardQueue {
     public void clear() {
         checked.clear();
         oversized.clear();
-        // Задачи общие для браузеров и фоновой загрузки
         pending.clear();
     }
 }
